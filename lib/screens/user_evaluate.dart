@@ -2504,6 +2504,10 @@ class _EvaluateScreenState extends State<EvaluateScreen> with WidgetsBindingObse
               controller: _scrollController,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.all(20),
+              // Bouncing would let a fast fling run past the end of the page,
+              // past the Save Taadia button, and leave the header stuck
+              // part-collapsed with the content detached from it.
+              physics: const ClampingScrollPhysics(),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -3489,7 +3493,11 @@ class _QuestionPagerState extends State<_QuestionPager> {
         SizedBox(
           height: 420,
           child: NotificationListener<ScrollNotification>(
-            onNotification: (_) => true,
+            // Returning true here stopped the page's own vertical scroll
+            // notifications from ever reaching AppScaffold, so the header
+            // stopped following the scroll. Let them bubble; AppScaffold
+            // already filters out non-vertical and nested (depth > 0) ones.
+            onNotification: (_) => false,
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: PageView.builder(

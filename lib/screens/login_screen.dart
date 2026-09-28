@@ -46,26 +46,46 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _signInWithGoogle() async {
-    widget.analytics.logEvent(name: 'sign_in_attempt', parameters: {
-      'method': 'google',
-    });
+    widget.analytics.logEvent(
+      name: 'sign_in_attempt',
+      parameters: {'method': 'google'},
+    );
     final authService = Provider.of<AuthService>(context, listen: false);
     final success = await authService.signInWithGoogle();
     if (!success && mounted) {
       final l = AppLocalizations.of(context)!;
+      // Prefer the raw exception: the localized string is the same for a
+      // missing OAuth client, a rejected signature and a network drop, so it
+      // is useless for working out which one just happened.
+      final detail = authService.errorDetail ?? authService.errorMessage;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(authService.errorMessage ?? l.googleSignInFailed),
+          content: Text(
+            authService.localizedError(l) ?? detail ?? l.googleSignInFailed,
+          ),
           backgroundColor: Colors.red,
+          duration: const Duration(seconds: 6),
+          action:
+              (detail != null && authService.errorCode != 'sign-in-canceled')
+              ? SnackBarAction(
+                  label: 'Details',
+                  onPressed: () {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(detail)));
+                  },
+                )
+              : null,
         ),
       );
     }
   }
 
   Future<void> _signInAnonymously() async {
-    widget.analytics.logEvent(name: 'sign_in_attempt', parameters: {
-      'method': 'anonymous',
-    });
+    widget.analytics.logEvent(
+      name: 'sign_in_attempt',
+      parameters: {'method': 'anonymous'},
+    );
     final l = AppLocalizations.of(context)!;
 
     final nameController = TextEditingController();
@@ -288,212 +308,222 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       },
       child: Scaffold(
-      body: TaadiaBackground(
-        child: SafeArea(
-          child: Stack(
-            children: [
-              SingleChildScrollView(
-                padding: EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  children: [
-                    SizedBox(height: 48),
-                    Transform.scale(
-                      scale: 1.3,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: Image.asset(
-                          'assets/images/app logo.png',
-                          height: 100,
-                          fit: BoxFit.contain,
+        body: TaadiaBackground(
+          child: SafeArea(
+            child: Stack(
+              children: [
+                SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    children: [
+                      SizedBox(height: 48),
+                      Transform.scale(
+                        scale: 1.3,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.asset(
+                            'assets/images/app logo.png',
+                            height: 100,
+                            fit: BoxFit.contain,
+                          ),
                         ),
                       ),
-                    ),
-                    SizedBox(height: 12),
-                    TaadiaHeader(
-                      title: l.appName,
-                      subtitle: l.signUpSubtitle,
-                    ),
-                    SizedBox(height: 32),
-                    TaadiaFormCard(
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          children: [
-                            TextFormField(
-                              controller: _emailController,
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: InputDecoration(
-                                labelText: l.email,
-                                prefixIcon: Icon(Icons.email_outlined),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              validator: (v) {
-                                if (v == null || v.isEmpty) return l.enterEmail;
-                                if (!RegExp(
-                                  r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                                ).hasMatch(v))
-                                  return l.invalidEmail;
-                                return null;
-                              },
-                            ),
-                            SizedBox(height: 14),
-                            TextFormField(
-                              controller: _passwordController,
-                              obscureText: _obscurePassword,
-                              decoration: InputDecoration(
-                                labelText: l.password,
-                                prefixIcon: Icon(Icons.lock_outlined),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility
-                                        : Icons.visibility_off,
-                                  ),
-                                  onPressed: () => setState(
-                                    () => _obscurePassword = !_obscurePassword,
+                      SizedBox(height: 12),
+                      TaadiaHeader(
+                        title: l.appName,
+                        subtitle: l.signUpSubtitle,
+                      ),
+                      SizedBox(height: 32),
+                      TaadiaFormCard(
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            children: [
+                              TextFormField(
+                                controller: _emailController,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: InputDecoration(
+                                  labelText: l.email,
+                                  prefixIcon: Icon(Icons.email_outlined),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
+                                validator: (v) {
+                                  if (v == null || v.isEmpty)
+                                    return l.enterEmail;
+                                  if (!RegExp(
+                                    r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                                  ).hasMatch(v))
+                                    return l.invalidEmail;
+                                  return null;
+                                },
                               ),
-                              validator: (v) {
-                                if (v == null || v.isEmpty)
-                                  return l.enterPassword;
-                                return null;
-                              },
-                            ),
-                            SizedBox(height: 4),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: _resetPassword,
-                                child: Text(
-                                  l.forgotPassword,
-                                  style: TextStyle(
-                                    color: cs.primary,
-                                    fontSize: 13,
+                              SizedBox(height: 14),
+                              TextFormField(
+                                controller: _passwordController,
+                                obscureText: _obscurePassword,
+                                decoration: InputDecoration(
+                                  labelText: l.password,
+                                  prefixIcon: Icon(Icons.lock_outlined),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility
+                                          : Icons.visibility_off,
+                                    ),
+                                    onPressed: () => setState(
+                                      () =>
+                                          _obscurePassword = !_obscurePassword,
+                                    ),
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                validator: (v) {
+                                  if (v == null || v.isEmpty)
+                                    return l.enterPassword;
+                                  return null;
+                                },
+                              ),
+                              SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: _resetPassword,
+                                  child: Text(
+                                    l.forgotPassword,
+                                    style: TextStyle(
+                                      color: cs.primary,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            SizedBox(height: 4),
-                            Consumer<AuthService>(
-                              builder: (context, authService, child) {
-                                final errMsg =
-                                    authService.localizedError(l) ??
-                                    authService.errorMessage;
-                                return Column(
-                                  children: [
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: ElevatedButton(
-                                        style: ElevatedButton.styleFrom(
-                                          padding: EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                                        ),
-                                        onPressed: authService.isLoading
-                                            ? null
-                                            : _signIn,
-                                        child: authService.isLoading
-                                            ? Center(
-                                                child: SizedBox(
-                                                  width: 24,
-                                                  height: 24,
-                                                  child: CircularProgressIndicator(
-                                                    color: Colors.white,
-                                                    strokeWidth: 2.5,
+                              SizedBox(height: 4),
+                              Consumer<AuthService>(
+                                builder: (context, authService, child) {
+                                  final errMsg =
+                                      authService.localizedError(l) ??
+                                      authService.errorMessage;
+                                  return Column(
+                                    children: [
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 32,
+                                              vertical: 16,
+                                            ),
+                                          ),
+                                          onPressed: authService.isLoading
+                                              ? null
+                                              : _signIn,
+                                          child: authService.isLoading
+                                              ? Center(
+                                                  child: SizedBox(
+                                                    width: 24,
+                                                    height: 24,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          color: Colors.white,
+                                                          strokeWidth: 2.5,
+                                                        ),
+                                                  ),
+                                                )
+                                              : Text(
+                                                  l.signIn,
+                                                  style: TextStyle(
+                                                    fontSize: 16,
                                                   ),
                                                 ),
-                                              )
-                                            : Text(
-                                                l.signIn,
-                                                style: TextStyle(fontSize: 16),
-                                              ),
-                                      ),
-                                    ),
-                                    if (errMsg != null)
-                                      Padding(
-                                        padding: EdgeInsets.only(top: 10),
-                                        child: Text(
-                                          errMsg,
-                                          style: TextStyle(
-                                            color: cs.error,
-                                            fontSize: 13,
-                                          ),
-                                          textAlign: TextAlign.center,
                                         ),
                                       ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ],
+                                      if (errMsg != null)
+                                        Padding(
+                                          padding: EdgeInsets.only(top: 10),
+                                          child: Text(
+                                            errMsg,
+                                            style: TextStyle(
+                                              color: cs.error,
+                                              fontSize: 13,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(child: Divider()),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 16),
-                          child: Text(
-                            l.orContinueWith,
-                            style: TextStyle(
-                              color: cs.onSurfaceVariant,
-                              fontSize: 13,
+                      SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(child: Divider()),
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              l.orContinueWith,
+                              style: TextStyle(
+                                color: cs.onSurfaceVariant,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(child: Divider()),
-                      ],
-                    ),
-                    SizedBox(height: 20),
-                    _buildGoogleButton(onTap: _signInWithGoogle, cs: cs),
-                    SizedBox(height: 10),
-                    _buildSocialButton(
-                      icon: Icons.person_outline,
-                      label: l.continueAsGuest,
-                      color: cs.onSurfaceVariant,
-                      onTap: _signInAnonymously,
-                      cs: cs,
-                    ),
-                    SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          l.dontHaveAccount + ' ',
-                          style: TextStyle(color: cs.onSurfaceVariant),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            widget.analytics.logEvent(
-                              name: 'navigate_to_register',
-                            );
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => RegisterScreen()),
-                            );
-                          },
-                          child: Text(
-                            l.signUp,
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                          Expanded(child: Divider()),
+                        ],
+                      ),
+                      SizedBox(height: 20),
+                      _buildGoogleButton(onTap: _signInWithGoogle, cs: cs),
+                      SizedBox(height: 10),
+                      _buildSocialButton(
+                        icon: Icons.person_outline,
+                        label: l.continueAsGuest,
+                        color: cs.onSurfaceVariant,
+                        onTap: _signInAnonymously,
+                        cs: cs,
+                      ),
+                      SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            l.dontHaveAccount + ' ',
+                            style: TextStyle(color: cs.onSurfaceVariant),
                           ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 24),
-                  ],
+                          TextButton(
+                            onPressed: () {
+                              widget.analytics.logEvent(
+                                name: 'navigate_to_register',
+                              );
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => RegisterScreen(),
+                                ),
+                              );
+                            },
+                            child: Text(
+                              l.signUp,
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 24),
+                    ],
+                  ),
                 ),
-              ),
-              // Language and theme toggles moved to Settings page
-            ],
+                // Language and theme toggles moved to Settings page
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

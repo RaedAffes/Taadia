@@ -70,20 +70,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _signInWithGoogle() async {
     widget.analytics.logEvent(
       name: 'sign_up_attempt',
-      parameters: {
-        'method': 'google',
-      },
+      parameters: {'method': 'google'},
     );
     final authService = Provider.of<AuthService>(context, listen: false);
     final success = await authService.signInWithGoogle();
     if (success && mounted) {
       widget.analytics.logEvent(
         name: 'sign_up_success',
-        parameters: {
-          'method': 'google',
-        },
+        parameters: {'method': 'google'},
       );
       Navigator.pop(context);
+    } else if (mounted) {
+      // Google failures were previously swallowed: the user tapped the
+      // button, nothing happened, and there was no feedback at all.
+      final l = AppLocalizations.of(context)!;
+      final detail = authService.errorDetail ?? authService.errorMessage;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            authService.localizedError(l) ?? detail ?? l.googleSignInFailed,
+          ),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 6),
+          action:
+              (detail != null && authService.errorCode != 'sign-in-canceled')
+              ? SnackBarAction(
+                  label: 'Details',
+                  onPressed: () {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(detail)));
+                  },
+                )
+              : null,
+        ),
+      );
     }
   }
 
@@ -102,15 +123,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: IconButton(
-                    icon: const Icon(Icons.arrow_back, textDirection: TextDirection.ltr),
+                    icon: const Icon(
+                      Icons.arrow_back,
+                      textDirection: TextDirection.ltr,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
                 SizedBox(height: 8),
-                TaadiaHeader(
-                  title: l.joinTaadia,
-                  subtitle: l.signUpSubtitle,
-                ),
+                TaadiaHeader(title: l.joinTaadia, subtitle: l.signUpSubtitle),
                 SizedBox(height: 32),
                 TaadiaFormCard(
                   child: Column(
@@ -249,10 +270,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                             ? SizedBox(
                                                 width: 24,
                                                 height: 24,
-                                                child: CircularProgressIndicator(
-                                                  color: Colors.white,
-                                                  strokeWidth: 2.5,
-                                                ),
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      color: Colors.white,
+                                                      strokeWidth: 2.5,
+                                                    ),
                                               )
                                             : Text(
                                                 l.createAccount,
@@ -311,9 +333,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     TextButton(
                       onPressed: () {
-                        widget.analytics.logEvent(
-                          name: 'navigate_to_login',
-                        );
+                        widget.analytics.logEvent(name: 'navigate_to_login');
                         Navigator.pop(context);
                       },
                       child: Text(

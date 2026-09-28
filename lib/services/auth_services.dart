@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -15,20 +16,28 @@ class AuthService extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   GoogleSignIn? _googleSignIn;
   StreamSubscription<QuerySnapshot>? _usersSub;
+  StreamSubscription<User?>? _authSub;
   List<AppUser> _allUsers = [];
 
   List<AppUser> get allUsers => _allUsers;
 
+  // Web OAuth client id. Must stay in sync with the `client_type: 3` entry in
+  // android/app/google-services.json. Do NOT use an Android (client_type 1)
+  // client here: Android clients are bound to a SHA-1 certificate, and the
+  // certificate Play re-signs AABs with is the Play App Signing key, not the
+  // upload key that key.properties points at.
+  static const String _webClientId =
+      '308482841964-lc4gs73gb1d3671l489n5k9u6dru88eh.apps.googleusercontent.com';
+
   GoogleSignIn get _googleSignInInstance {
-    _googleSignIn ??= GoogleSignIn(
-      serverClientId: '308482841964-lc4gs73gb1d3671l489n5k9u6dru88eh.apps.googleusercontent.com',
-    );
+    _googleSignIn ??= GoogleSignIn(serverClientId: _webClientId);
     return _googleSignIn!;
   }
 
   User? _currentUser;
   bool _isLoading = true;
   String? _errorCode;
+  String? _errorDetail;
   AppUser? _appUser;
   bool _authReady = false;
   bool _suppressAuthListener = false;
@@ -38,6 +47,11 @@ class AuthService extends ChangeNotifier {
   String? get errorMessage =>
       _errorCode != null ? _getErrorMessage(_errorCode!) : null;
   String? get errorCode => _errorCode;
+
+  /// Raw, untranslated failure text (exception type, code and message). The
+  /// localized message cannot tell a missing OAuth client apart from a network
+  /// drop, so the UI shows this behind a "Details" action.
+  String? get errorDetail => _errorDetail;
   AppUser? get appUser => _appUser;
   bool get authReady => _authReady;
 
@@ -50,22 +64,11 @@ class AuthService extends ChangeNotifier {
     } else {
       _currentUser = _auth.currentUser;
       _isLoading = true;
-      _auth.authStateChanges().listen((User? user) async {
-        _currentUser = user;
-        if (user != null) {
-          if (!_suppressAuthListener) {
-            await _ensureUserDoc(user);
-          }
-        } else {
-          _appUser = null;
-          _authReady = true;
-          _isLoading = false;
-          notifyListeners();
-        }
-      });
-      return;
     }
-    _auth.authStateChanges().listen((User? user) async {
+    // Single listener. This used to subscribe twice: the `if` branch above
+    // subscribed and returned, and when there was no current user the code
+    // fell through and subscribed again on the same instance.
+    _authSub ??= _auth.authStateChanges().listen((User? user) async {
       _currentUser = user;
       if (user != null) {
         if (!_suppressAuthListener) {
@@ -78,6 +81,13 @@ class AuthService extends ChangeNotifier {
         notifyListeners();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _usersSub?.cancel();
+    _authSub?.cancel();
+    super.dispose();
   }
 
   void _setFallbackUser(User user) {
@@ -101,9 +111,11 @@ class AuthService extends ChangeNotifier {
     try {
       DocumentSnapshot<Map<String, dynamic>>? doc;
       try {
-        doc = await _firestore.collection('users').doc(user.uid).get(
-          const GetOptions(source: Source.cache),
-        ).timeout(Duration(seconds: 1));
+        doc = await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .get(const GetOptions(source: Source.cache))
+            .timeout(Duration(seconds: 1));
       } catch (_) {
         doc = null;
       }
@@ -118,7 +130,8 @@ class AuthService extends ChangeNotifier {
         _isLoading = false;
         notifyListeners();
         _firestore.collection('users').doc(user.uid).get().then((fresh) {
-          if (!fresh.exists || fresh.data()?['accountStatus'] == 'deleted') return;
+          if (!fresh.exists || fresh.data()?['accountStatus'] == 'deleted')
+            return;
           final freshData = Map<String, dynamic>.from(fresh.data()!);
           if (_appUser?.role != freshData['role']) {
             _appUser = AppUser.fromFirestore(freshData);
@@ -127,7 +140,10 @@ class AuthService extends ChangeNotifier {
         });
         return;
       }
-      final networkDoc = await _firestore.collection('users').doc(user.uid).get();
+      final networkDoc = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .get();
       if (networkDoc.exists) {
         final data = Map<String, dynamic>.from(networkDoc.data()!);
         if (data['accountStatus'] == 'deleted') {
@@ -179,6 +195,7 @@ class AuthService extends ChangeNotifier {
   }) async {
     try {
       _errorCode = null;
+      _errorDetail = null;
       _isLoading = true;
       _suppressAuthListener = true;
       notifyListeners();
@@ -236,7 +253,10 @@ class AuthService extends ChangeNotifier {
     } on FirebaseAuthException catch (e) {
       if (e.code == 'email-already-in-use') {
         final ok = await _handleDeletedAccountReRegister(
-            email, password, displayName);
+          email,
+          password,
+          displayName,
+        );
         if (ok) return true;
       }
       _errorCode = e.code;
@@ -275,7 +295,9 @@ class AuthService extends ChangeNotifier {
       await _firestore.collection('users').doc(deletedUid).delete();
       try {
         await _auth.signInWithEmailAndPassword(
-            email: email, password: password);
+          email: email,
+          password: password,
+        );
         await _auth.currentUser?.delete();
       } on FirebaseAuthException catch (e) {
         if (e.code == 'wrong-password') {
@@ -286,7 +308,10 @@ class AuthService extends ChangeNotifier {
         }
         rethrow;
       }
-      return signUp(
+      // await is required, not stylistic: without it the returned future is
+      // not awaited inside this try, so the catch below never sees a failure
+      // from signUp and the exception escapes the handler.
+      return await signUp(
         email: email,
         password: password,
         displayName: displayName,
@@ -312,6 +337,7 @@ class AuthService extends ChangeNotifier {
   Future<bool> signIn({required String email, required String password}) async {
     try {
       _errorCode = null;
+      _errorDetail = null;
       _isLoading = true;
       notifyListeners();
 
@@ -357,6 +383,7 @@ class AuthService extends ChangeNotifier {
   Future<bool> signInWithGoogle() async {
     try {
       _errorCode = null;
+      _errorDetail = null;
       _isLoading = true;
       _suppressAuthListener = true;
       notifyListeners();
@@ -375,13 +402,18 @@ class AuthService extends ChangeNotifier {
             .signIn()
             .timeout(_googleSignInTimeout);
         if (googleUser == null) {
+          // The user dismissed the account chooser. Say so explicitly instead
+          // of returning false with no error code, which the UI renders as a
+          // blank "sign-in failed".
+          _errorCode = 'sign-in-canceled';
           _isLoading = false;
           _suppressAuthListener = false;
           notifyListeners();
           return false;
         }
-        final GoogleSignInAuthentication googleAuth =
-            await googleUser.authentication.timeout(_googleSignInTimeout);
+        final GoogleSignInAuthentication googleAuth = await googleUser
+            .authentication
+            .timeout(_googleSignInTimeout);
         final credential = GoogleAuthProvider.credential(
           accessToken: googleAuth.accessToken,
           idToken: googleAuth.idToken,
@@ -401,31 +433,103 @@ class AuthService extends ChangeNotifier {
       _suppressAuthListener = false;
       notifyListeners();
       return true;
+    } on PlatformException catch (e) {
+      // google_sign_in_android throws PlatformException (NOT
+      // FirebaseAuthException) for every Google-side failure. Without this
+      // branch all of them fell into the generic catch below and the UI
+      // showed the useless "Authentication failed" string for every cause.
+      _failSignIn(
+        _mapPlatformException(e),
+        'PlatformException(${e.code}): ${e.message ?? ''} ${e.details ?? ''}',
+      );
     } on FirebaseAuthException catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-            'signInWithGoogle FirebaseAuthException: ${e.code} ${e.message}');
-      }
-      _errorCode = e.code;
-      _isLoading = false;
-      _suppressAuthListener = false;
-      notifyListeners();
+      _failSignIn(
+        _mapFirebaseAuthCode(e),
+        'FirebaseAuthException(${e.code}): ${e.message ?? ''}',
+      );
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('signInWithGoogle error: $e');
-      }
-      _errorCode =
-          e is TimeoutException ? 'sign-in-timeout' : 'Error: $e';
-      _isLoading = false;
-      _suppressAuthListener = false;
-      notifyListeners();
+      _failSignIn(
+        e is TimeoutException ? 'sign-in-timeout' : 'unexpected',
+        e.toString(),
+      );
     }
     return false;
+  }
+
+  /// Records a failed Google sign-in and resets the loading/auth-listener
+  /// state. Reporting through [FlutterError.reportError] rather than
+  /// `kDebugMode`-gated prints means release builds keep a trace too.
+  void _failSignIn(String code, String detail) {
+    _errorCode = code;
+    _errorDetail = detail.trim();
+    _isLoading = false;
+    _suppressAuthListener = false;
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: detail,
+        stack: StackTrace.current,
+        library: 'ta3dia',
+        context: ErrorDescription('while signing in with Google'),
+        silent: true,
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Collapses a [PlatformException] into a stable internal error code.
+  /// Play Services status codes are surfaced so the real cause is visible.
+  static String _mapPlatformException(PlatformException e) {
+    final details = e.details?.toString() ?? '';
+    // Google Play services errors come through as "status=DEVELOPER_ERROR"
+    // or "10"/"12500" style payloads; sniff them before the generic mapping.
+    if (details.contains('DEVELOPER_ERROR') ||
+        details.contains('12500') ||
+        details.contains('status=10')) {
+      return 'sign_in_developer_error';
+    }
+    if (details.contains('12501') || details.contains('status=4')) {
+      return 'sign_in_developer_error';
+    }
+    switch (e.code) {
+      case 'sign_in_canceled':
+        return 'sign-in-canceled';
+      case 'network_error':
+        return 'network_error';
+      case 'sign_in_required':
+      case 'failed_to_recover_auth':
+        return 'sign-in-required';
+      case 'user_recoverable_auth':
+        return 'sign-in-recoverable';
+      case 'sign_in_failed':
+      case 'exception':
+      default:
+        return 'sign-in-failed';
+    }
+  }
+
+  /// Maps a [FirebaseAuthException] code, preserving the raw code so unknown
+  /// ones are not silently collapsed into a generic message.
+  static String _mapFirebaseAuthCode(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-credential':
+      case 'invalid-verification-code':
+      case 'web-context-canceled':
+        return 'invalid-credential';
+      case 'credential-already-in-use':
+      case 'email-already-in-use':
+      case 'account-exists-with-different-credential':
+        return 'email-already-in-use';
+      case 'api-key-not-valid':
+        return 'api-key-not-valid';
+      default:
+        return e.code;
+    }
   }
 
   Future<bool> signInAnonymously({String? displayName}) async {
     try {
       _errorCode = null;
+      _errorDetail = null;
       _isLoading = true;
       _suppressAuthListener = true;
       notifyListeners();
@@ -528,25 +632,43 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<List<AppUser>> getAllUsers() async {
-    _usersSub ??= _firestore.collection('users').snapshots(includeMetadataChanges: true).listen((snapshot) {
-      _allUsers = snapshot.docs
-          .where((doc) => doc.data()['accountStatus'] != 'deleted')
-          .map((doc) => AppUser.fromFirestore(Map<String, dynamic>.from(doc.data())))
-          .toList();
-      notifyListeners();
-    });
+    // includeMetadataChanges made every metadata-only server event fire
+    // notifyListeners(), rebuilding AppScaffold (and the whole drawer +
+    // header + background) app-wide. We only need document changes.
+    _usersSub ??= _firestore
+        .collection('users')
+        .snapshots(includeMetadataChanges: false)
+        .listen((snapshot) {
+          _allUsers = snapshot.docs
+              .where((doc) => doc.data()['accountStatus'] != 'deleted')
+              .map(
+                (doc) => AppUser.fromFirestore(
+                  Map<String, dynamic>.from(doc.data()),
+                ),
+              )
+              .toList();
+          notifyListeners();
+        });
     try {
-      final snapshot = await _firestore.collection('users').get(const GetOptions(source: Source.cache));
+      final snapshot = await _firestore
+          .collection('users')
+          .get(const GetOptions(source: Source.cache));
       _allUsers = snapshot.docs
           .where((doc) => doc.data()['accountStatus'] != 'deleted')
-          .map((doc) => AppUser.fromFirestore(Map<String, dynamic>.from(doc.data())))
+          .map(
+            (doc) =>
+                AppUser.fromFirestore(Map<String, dynamic>.from(doc.data())),
+          )
           .toList();
     } catch (_) {
       try {
         final snapshot = await _firestore.collection('users').get();
         _allUsers = snapshot.docs
             .where((doc) => doc.data()['accountStatus'] != 'deleted')
-            .map((doc) => AppUser.fromFirestore(Map<String, dynamic>.from(doc.data())))
+            .map(
+              (doc) =>
+                  AppUser.fromFirestore(Map<String, dynamic>.from(doc.data())),
+            )
             .toList();
       } catch (_) {}
     }
@@ -592,6 +714,7 @@ class AuthService extends ChangeNotifier {
   Future<bool> deleteUser(String uid) async {
     try {
       _errorCode = null;
+      _errorDetail = null;
       await _firestore.collection('users').doc(uid).set({
         'accountStatus': 'deleted',
         'deletedAt': FieldValue.serverTimestamp(),
@@ -604,9 +727,9 @@ class AuthService extends ChangeNotifier {
         await doc.reference.delete();
       }
       try {
-        await FirebaseFunctions.instance
-            .httpsCallable('deleteAuthUser')
-            .call({'uid': uid});
+        await FirebaseFunctions.instance.httpsCallable('deleteAuthUser').call({
+          'uid': uid,
+        });
       } catch (_) {
         // Cloud function may not be deployed yet; skip auth deletion
       }
@@ -621,6 +744,7 @@ class AuthService extends ChangeNotifier {
   Future<bool> deleteAccount() async {
     try {
       _errorCode = null;
+      _errorDetail = null;
       _isLoading = true;
       notifyListeners();
 
@@ -661,6 +785,7 @@ class AuthService extends ChangeNotifier {
   Future<bool> reauthenticateAndDelete({String? password}) async {
     try {
       _errorCode = null;
+      _errorDetail = null;
       _isLoading = true;
       notifyListeners();
 
@@ -679,7 +804,7 @@ class AuthService extends ChangeNotifier {
           final googleUser = await _googleSignInInstance.signIn();
           if (googleUser == null) {
             _isLoading = false;
-            _errorCode = 'cancelled';
+            _errorCode = 'sign-in-canceled';
             notifyListeners();
             return false;
           }
@@ -711,13 +836,26 @@ class AuthService extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return true;
+    } on PlatformException catch (e) {
+      // Same reason as in signInWithGoogle: every Google-side failure arrives
+      // as a PlatformException, which previously fell through to the generic
+      // catch and surfaced as "Error: PlatformException(...)".
+      _errorCode = _mapPlatformException(e);
+      _errorDetail =
+          'PlatformException(${e.code}): ${e.message ?? ''} ${e.details ?? ''}'
+              .trim();
+      _isLoading = false;
+      notifyListeners();
+      return false;
     } on FirebaseAuthException catch (e) {
       _errorCode = e.code;
+      _errorDetail = 'FirebaseAuthException(${e.code}): ${e.message ?? ''}';
       _isLoading = false;
       notifyListeners();
       return false;
     } catch (e) {
       _errorCode = 'Error: ${e.toString()}';
+      _errorDetail = e.toString();
       _isLoading = false;
       notifyListeners();
       return false;
@@ -745,6 +883,26 @@ class AuthService extends ChangeNotifier {
         return l.authErrorTooManyRequests;
       case 'deleted-account-wrong-password':
         return l.deletedAccountWrongPassword;
+      case 'sign-in-failed':
+        return l.authErrorSignInFailed;
+      case 'sign_in_developer_error':
+        return l.authErrorDeveloperError;
+      case 'network_error':
+        return l.authErrorNetwork;
+      case 'sign-in-required':
+      case 'sign-in-recoverable':
+        return l.authErrorSignInRequired;
+      case 'sign-in-canceled':
+      case 'cancelled':
+        return l.authErrorSignInCanceled;
+      case 'sign-in-timeout':
+        return l.authErrorSignInTimeout;
+      case 'invalid-credential':
+        return l.authErrorInvalidCredential;
+      case 'api-key-not-valid':
+        return l.authErrorApiKeyInvalid;
+      case 'unexpected':
+        return l.authErrorUnexpected;
       default:
         return l.authErrorDefault;
     }
@@ -752,6 +910,7 @@ class AuthService extends ChangeNotifier {
 
   void clearError() {
     _errorCode = null;
+    _errorDetail = null;
     notifyListeners();
   }
 
@@ -779,6 +938,23 @@ class AuthService extends ChangeNotifier {
         return 'This email belongs to a deleted account. Please use the original password to reclaim it.';
       case 'sign-in-timeout':
         return 'Google sign-in timed out. Please update Google Play Services and try again.';
+      case 'sign-in-failed':
+        return 'Google sign-in failed. This usually means the app is not registered with this signing key in Firebase.';
+      case 'sign_in_developer_error':
+        return 'Google rejected the app signature (DEVELOPER_ERROR). Add this build\'s SHA-1/SHA-256 fingerprint to Firebase > Project settings.';
+      case 'network_error':
+        return 'Network error. Check your connection and that Google Play Services is up to date.';
+      case 'sign-in-required':
+      case 'sign-in-recoverable':
+        return 'Google sign-in could not be completed. Please try again.';
+      case 'sign-in-canceled':
+        return 'Google sign-in was cancelled.';
+      case 'invalid-credential':
+        return 'Google returned an invalid credential. Please try again.';
+      case 'api-key-not-valid':
+        return 'The Firebase API key for this build is not valid.';
+      case 'unexpected':
+        return 'An unexpected error occurred. Please try again.';
       case 'network-request-failed':
         return 'Network error. Please check your connection and try again.';
       case 'web-context-canceled':
@@ -789,11 +965,5 @@ class AuthService extends ChangeNotifier {
         }
         return 'An error occurred. Please try again.';
     }
-  }
-
-  @override
-  void dispose() {
-    _usersSub?.cancel();
-    super.dispose();
   }
 }
