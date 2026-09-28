@@ -883,36 +883,6 @@ class __UserPickerDialogState extends State<_UserPickerDialog> {
           },
         ),
       );
-
-      for (final group in adminGroups) {
-        final allMembersSelected = group.members.keys.every(
-          (uid) => _selectedUsers.contains(uid),
-        );
-        final groupSelected = _selectedGroups.contains(group.id);
-
-        children.add(
-          _buildGroupTile(
-            name: group.name,
-            memberCount: group.members.length,
-            isSelected: groupSelected || allMembersSelected,
-            onSelect: (checked) {
-              setState(() {
-                if (checked == true) {
-                  _selectedGroups.add(group.id);
-                  for (final uid in group.members.keys) {
-                    _selectedUsers.add(uid);
-                  }
-                } else {
-                  _selectedGroups.remove(group.id);
-                  for (final uid in group.members.keys) {
-                    _selectedUsers.remove(uid);
-                  }
-                }
-              });
-            },
-          ),
-        );
-      }
     }
 
     if (_filteredUsers.isEmpty) {
@@ -957,13 +927,54 @@ class __UserPickerDialogState extends State<_UserPickerDialog> {
           },
         ),
       );
-
-      for (final entry in _filteredUsers) {
-        children.add(_buildUserTile(entry, l));
-      }
     }
 
-    return ListView(shrinkWrap: true, children: children);
+    final groupCount = adminGroups.length;
+    final userEntries = _filteredUsers;
+    final groupHeaderCount = adminGroups.isEmpty ? 0 : 2;
+
+    return ListView.builder(
+      shrinkWrap: true,
+      itemCount:
+          children.length + groupCount + userEntries.length,
+      itemBuilder: (context, index) {
+        var i = index;
+        if (i < groupHeaderCount) return children[i];
+        i -= groupHeaderCount;
+        if (i < groupCount) {
+          final group = adminGroups[i];
+          final allMembersSelected = group.members.keys
+              .every((uid) => _selectedUsers.contains(uid));
+          final groupSelected = _selectedGroups.contains(group.id);
+          return _buildGroupTile(
+            name: group.name,
+            memberCount: group.members.length,
+            isSelected: groupSelected || allMembersSelected,
+            onSelect: (checked) {
+              setState(() {
+                if (checked == true) {
+                  _selectedGroups.add(group.id);
+                  for (final uid in group.members.keys) {
+                    _selectedUsers.add(uid);
+                  }
+                } else {
+                  _selectedGroups.remove(group.id);
+                  for (final uid in group.members.keys) {
+                    _selectedUsers.remove(uid);
+                  }
+                }
+              });
+            },
+          );
+        }
+        i -= groupCount;
+        if (i < children.length - groupHeaderCount) {
+          return children[i + groupHeaderCount];
+        }
+        i -= children.length - groupHeaderCount;
+        return _buildUserTile(userEntries[i], l);
+      },
+    );
   }
 
   Widget _buildUserTile(MapEntry<String, AppUser> entry, AppLocalizations l) {

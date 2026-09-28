@@ -20,12 +20,16 @@ class TaadiaBackground extends StatelessWidget {
       valueListenable: PexelsBackgroundService.instance.imageUrlNotifier,
       builder: (context, pexelsUrl, _) {
         if (pexelsUrl != null) {
+          final decodeWidth = (MediaQuery.sizeOf(context).width *
+                  MediaQuery.devicePixelRatioOf(context))
+              .round();
           return Stack(
             fit: StackFit.expand,
             children: [
               Image.network(
                 pexelsUrl,
                 fit: BoxFit.cover,
+                cacheWidth: decodeWidth > 0 ? decodeWidth : null,
                 errorBuilder: (_, __, ___) => Container(color: cs.surface),
               ),
               Container(

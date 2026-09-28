@@ -9,6 +9,8 @@ import 'package:ta3dia/l10n/app_localizations.dart';
 import 'package:ta3dia/models/user_model.dart';
 
 class AuthService extends ChangeNotifier {
+  static const Duration _googleSignInTimeout = Duration(minutes: 2);
+
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   GoogleSignIn? _googleSignIn;
@@ -370,7 +372,8 @@ class AuthService extends ChangeNotifier {
         }
       } else {
         final GoogleSignInAccount? googleUser = await _googleSignInInstance
-            .signIn();
+            .signIn()
+            .timeout(_googleSignInTimeout);
         if (googleUser == null) {
           _isLoading = false;
           _suppressAuthListener = false;
@@ -378,7 +381,7 @@ class AuthService extends ChangeNotifier {
           return false;
         }
         final GoogleSignInAuthentication googleAuth =
-            await googleUser.authentication;
+            await googleUser.authentication.timeout(_googleSignInTimeout);
         final credential = GoogleAuthProvider.credential(
           accessToken: googleAuth.accessToken,
           idToken: googleAuth.idToken,
@@ -399,12 +402,20 @@ class AuthService extends ChangeNotifier {
       notifyListeners();
       return true;
     } on FirebaseAuthException catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+            'signInWithGoogle FirebaseAuthException: ${e.code} ${e.message}');
+      }
       _errorCode = e.code;
       _isLoading = false;
       _suppressAuthListener = false;
       notifyListeners();
     } catch (e) {
-      _errorCode = 'Error: ${e.toString()}';
+      if (kDebugMode) {
+        debugPrint('signInWithGoogle error: $e');
+      }
+      _errorCode =
+          e is TimeoutException ? 'sign-in-timeout' : 'Error: $e';
       _isLoading = false;
       _suppressAuthListener = false;
       notifyListeners();
@@ -766,7 +777,16 @@ class AuthService extends ChangeNotifier {
         return 'Your account has been deleted by the admin.';
       case 'deleted-account-wrong-password':
         return 'This email belongs to a deleted account. Please use the original password to reclaim it.';
+      case 'sign-in-timeout':
+        return 'Google sign-in timed out. Please update Google Play Services and try again.';
+      case 'network-request-failed':
+        return 'Network error. Please check your connection and try again.';
+      case 'web-context-canceled':
+        return 'Google sign-in was cancelled.';
       default:
+        if (errorCode.startsWith('Error: ')) {
+          return errorCode.substring('Error: '.length);
+        }
         return 'An error occurred. Please try again.';
     }
   }

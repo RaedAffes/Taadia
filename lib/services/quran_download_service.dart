@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -41,25 +42,39 @@ class QuranDownloadService {
       if (!await _cacheDir!.exists()) {
         await _cacheDir!.create(recursive: true);
       }
-      final files = _cacheDir!.listSync().whereType<File>();
-      for (final file in files) {
-        final name = file.uri.pathSegments.last;
-        final match = RegExp(r'^(\d+)\.svg$').firstMatch(name);
-        if (match != null) {
-          final page = int.parse(match.group(1)!);
-          _completed.add(page);
-          try {
-            final bytes = await file.readAsBytes();
-            if (bytes.length < 2 || bytes[0] != 0x1f || bytes[1] != 0x8b) {
-              await file.writeAsBytes(gzip.encode(bytes));
-            }
-          } catch (_) {}
-        }
+      final files = <File>[];
+      for (final entity in _cacheDir!.listSync()) {
+        if (entity is! File) continue;
+        final match = RegExp(r'^(\d+)\.svg$')
+            .firstMatch(entity.uri.pathSegments.last);
+        if (match == null) continue;
+        _completed.add(int.parse(match.group(1)!));
+        files.add(entity);
       }
       _downloadedCount = _completed.length;
       debugPrint('QuranDownloadService: init done ($_downloadedCount/$totalPages on disk)');
+      unawaited(_compressUncached(files));
     } catch (e) {
       debugPrint('QuranDownloadService: init disk cache failed: $e');
+    }
+  }
+
+  Future<void> _compressUncached(List<File> files) async {
+    for (final file in files) {
+      try {
+        if (await _isGzipped(file)) continue;
+        await file.writeAsBytes(gzip.encode(await file.readAsBytes()));
+      } catch (_) {}
+    }
+  }
+
+  static Future<bool> _isGzipped(File file) async {
+    final handle = await file.open();
+    try {
+      final header = await handle.read(2);
+      return header.length == 2 && header[0] == 0x1f && header[1] == 0x8b;
+    } finally {
+      await handle.close();
     }
   }
 

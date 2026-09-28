@@ -83,7 +83,13 @@ class _SplashScreenState extends State<SplashScreen>
           children: [
             if (pexelsUrl != null)
               Positioned.fill(
-                child: Image.network(pexelsUrl, fit: BoxFit.cover),
+                child: Image.network(
+                  pexelsUrl,
+                  fit: BoxFit.cover,
+                  cacheWidth: (MediaQuery.sizeOf(context).width *
+                          MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+                ),
               ),
             if (pexelsUrl != null)
               Positioned.fill(

@@ -325,11 +325,12 @@ class _PublicTaadiasListScreenState extends State<PublicTaadiasListScreen> {
     final cs = Theme.of(context).colorScheme;
     final isRtl = l.localeName == 'ar';
     final taadiaService = context.watch<TaadiaService>();
-    final auth = context.watch<AuthService>();
+    final authDeps =
+        context.select<AuthService, (bool, String)>((a) => (a.isAdmin, a.currentUser?.uid ?? ''));
     final groupService = context.watch<GroupService>();
     final codeLookup = context.watch<CodeLookupService>();
-    final isAdmin = auth.isAdmin;
-    final userId = auth.currentUser?.uid ?? '';
+    final isAdmin = authDeps.$1;
+    final userId = authDeps.$2;
 
     final userGroupIds = groupService.getUserGroupIds(userId);
     final accessibleTaadias = isAdmin

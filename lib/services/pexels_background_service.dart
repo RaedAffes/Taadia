@@ -9,6 +9,7 @@ class PexelsBackgroundService {
   static const _apiKey = 'TAX5AQ6Abeg8jke8sVjAqMJSQmn2qsmlDi8RTY43kYYvu019Aar9RpBr';
   static const _baseUrl = 'https://api.pexels.com/v1/search';
   static const _prefsKey = 'pexels_background_url';
+  static const _maxImageWidth = 1440;
 
   static final _queries = [
     'mosque interior',
@@ -92,7 +93,14 @@ class PexelsBackgroundService {
         final photos = data['photos'] as List?;
         if (photos != null && photos.isNotEmpty) {
           final photo = photos[rng.nextInt(photos.length)];
-          final newUrl = photo['src']['large2x'] ?? photo['src']['large'];
+          final src = photo['src'];
+          final raw = src is Map
+              ? (src['large2x'] ?? src['large']) as String?
+              : null;
+          final newUrl = raw == null
+              ? null
+              : (raw.contains('?') ? '$raw&w=$_maxImageWidth' : '$raw?w=$_maxImageWidth');
+          if (newUrl == null) return;
           _cachedUrl = newUrl;
           imageUrlNotifier.value = _cachedUrl;
           await prefs.setString(_prefsKey, newUrl);

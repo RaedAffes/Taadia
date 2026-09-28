@@ -17,6 +17,7 @@ class TaadiaService extends ChangeNotifier {
   final CodeLookupService? _codeLookup;
   StreamSubscription<QuerySnapshot>? _taadiaSub;
   StreamSubscription<User?>? _authSub;
+  Timer? _taadiaDebounce;
 
   TaadiaService(this._connectivityService, this._offlineQueue, [this._codeLookup]) {
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
@@ -42,17 +43,21 @@ class TaadiaService extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
-    _taadiaSub = _firestore.collection('taadia').snapshots(includeMetadataChanges: true).listen(
+    _taadiaSub = _firestore.collection('taadia').snapshots(includeMetadataChanges: false).listen(
           (snapshot) {
-            try {
-              _taadias = snapshot.docs
-                  .map((doc) => Taadia.fromFirestore(doc.id, Map<String, dynamic>.from(doc.data() as Map)))
-                  .toList();
-              _mergePendingLocalTaadias();
-              _taadias.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-            } catch (_) {}
-            _isLoading = false;
-            notifyListeners();
+            _taadiaDebounce?.cancel();
+            _taadiaDebounce = Timer(
+                const Duration(milliseconds: 300), () {
+              try {
+                _taadias = snapshot.docs
+                    .map((doc) => Taadia.fromFirestore(doc.id, Map<String, dynamic>.from(doc.data() as Map)))
+                    .toList();
+                _mergePendingLocalTaadias();
+                _taadias.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+              } catch (_) {}
+              _isLoading = false;
+              notifyListeners();
+            });
           },
           onError: (_) {
             _isLoading = false;
@@ -647,6 +652,8 @@ class TaadiaService extends ChangeNotifier {
   void clear() {
     _taadiaSub?.cancel();
     _taadiaSub = null;
+    _taadiaDebounce?.cancel();
+    _taadiaDebounce = null;
     _taadias = [];
     _userPrivateTaadias = [];
     _myTaadias = [];
@@ -658,6 +665,7 @@ class TaadiaService extends ChangeNotifier {
   @override
   void dispose() {
     _taadiaSub?.cancel();
+    _taadiaDebounce?.cancel();
     _authSub?.cancel();
     super.dispose();
   }

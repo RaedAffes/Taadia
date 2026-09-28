@@ -49,11 +49,12 @@ void main() async {
   final quranService = QuranDownloadService.instance;
   await quranService.init();
   quranService.startBackgroundDownload();
-  if (!kIsWeb) {
-    initQuranWorkManager();
-  }
   PexelsBackgroundService.instance.init();
   runApp(MyApp());
+  if (!kIsWeb) {
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => initQuranWorkManager());
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -272,7 +273,25 @@ class AuthWrapper extends StatefulWidget {
 
 class _AuthWrapperState extends State<AuthWrapper> {
   final FirebaseAnalytics analytics = FirebaseAnalytics.instance;
+  String? _trackedUid;
+  bool? _trackedIsAdmin;
 
+  void _trackSession(User user, bool isAdmin) {
+    if (_trackedUid == user.uid && _trackedIsAdmin == isAdmin) return;
+    _trackedUid = user.uid;
+    _trackedIsAdmin = isAdmin;
+    if (isAdmin) {
+      analytics.setUserId(id: user.uid);
+      analytics.logEvent(name: 'admin_access', parameters: {
+        'user_id': user.uid,
+      });
+    } else {
+      analytics.setUserId(id: user.uid);
+      analytics.logEvent(name: 'user_access', parameters: {
+        'user_id': user.uid,
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +305,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
         final user = snapshot.data;
         if (user == null) {
-          analytics.logLogin();
+          _trackedUid = null;
+          _trackedIsAdmin = null;
           return LoginScreen();
         }
 
@@ -294,21 +314,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
           return _buildLoading();
         }
 
-        final isAdmin = authService.isAdmin;
+        _trackSession(user, authService.isAdmin);
 
-        if (isAdmin) {
-          analytics.setUserId(id: user.uid);
-          analytics.logEvent(name: 'admin_access', parameters: {
-            'user_id': user.uid,
-          });
-          return AdminManageTaadiaScreen();
-        }
-
-        analytics.setUserId(id: user.uid);
-        analytics.logEvent(name: 'user_access', parameters: {
-          'user_id': user.uid,
-        });
-        return HomeScreen();
+        return authService.isAdmin
+            ? AdminManageTaadiaScreen()
+            : HomeScreen();
       },
     );
   }
@@ -323,7 +333,15 @@ class _AuthWrapperState extends State<AuthWrapper> {
             children: [
               if (pexelsUrl != null)
                 Positioned.fill(
-                  child: Image.network(pexelsUrl, fit: BoxFit.cover),
+                  child: Image.network(
+                    pexelsUrl,
+                    fit: BoxFit.cover,
+                    cacheWidth: (MediaQuery.sizeOf(context).width *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .round(),
+                    filterQuality: FilterQuality.low,
+                    gaplessPlayback: true,
+                  ),
                 ),
               if (pexelsUrl != null)
                 Positioned.fill(

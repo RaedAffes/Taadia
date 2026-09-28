@@ -68,5 +68,13 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <intent>
+            <action android:name="androidx.credentials.CredentialProviderService"/>
+        </intent>
+        <!-- Required on Android 11+ so the legacy Google Play services sign-in flow
+             (play-services-auth, used by google_sign_in 6.x) can still see and
+             resolve Google Play services. Without this, sign-in fails with
+             sign_in_failed / DEVELOPER_ERROR. -->
+        <package android:name="com.google.android.gms"/>
     </queries>
 </manifest>
