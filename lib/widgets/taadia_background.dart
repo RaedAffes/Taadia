@@ -20,25 +20,32 @@ class TaadiaBackground extends StatelessWidget {
       valueListenable: PexelsBackgroundService.instance.imageUrlNotifier,
       builder: (context, pexelsUrl, _) {
         if (pexelsUrl != null) {
-          final decodeWidth = (MediaQuery.sizeOf(context).width *
-                  MediaQuery.devicePixelRatioOf(context))
-              .round();
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.network(
-                pexelsUrl,
-                fit: BoxFit.cover,
-                cacheWidth: decodeWidth > 0 ? decodeWidth : null,
-                errorBuilder: (_, __, ___) => Container(color: cs.surface),
-              ),
-              Container(
-                color: isDark
-                    ? const Color(0xFF3E3A36).withValues(alpha: 0.75)
-                    : const Color(0xFFF5F0EB).withValues(alpha: 0.80),
-              ),
-              child,
-            ],
+          // Same ResizeImage key the service precaches with, so this hits the
+          // image cache instead of re-decoding a full-screen bitmap on every
+          // route push.
+          final provider = ResizeImage(
+            NetworkImage(pexelsUrl),
+            width: PexelsBackgroundService.decodeWidth,
+          );
+          return RepaintBoundary(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image(
+                  image: provider,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.low,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => Container(color: cs.surface),
+                ),
+                ColoredBox(
+                  color: isDark
+                      ? const Color(0xFF3E3A36).withValues(alpha: 0.75)
+                      : const Color(0xFFF5F0EB).withValues(alpha: 0.80),
+                ),
+                child,
+              ],
+            ),
           );
         }
 

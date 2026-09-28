@@ -1148,6 +1148,60 @@ abstract class AppLocalizations {
   /// **'Authentication failed'**
   String get authErrorDefault;
 
+  /// No description provided for @authErrorSignInFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in failed. The app is not registered with this build\'s signing key in Firebase.'**
+  String get authErrorSignInFailed;
+
+  /// No description provided for @authErrorDeveloperError.
+  ///
+  /// In en, this message translates to:
+  /// **'Google rejected the app signature. Add this build\'s SHA-1 and SHA-256 fingerprint in Firebase → Project settings.'**
+  String get authErrorDeveloperError;
+
+  /// No description provided for @authErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network error. Check your connection and that Google Play Services is up to date.'**
+  String get authErrorNetwork;
+
+  /// No description provided for @authErrorSignInRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in could not be completed. Please try again.'**
+  String get authErrorSignInRequired;
+
+  /// No description provided for @authErrorSignInCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in was cancelled.'**
+  String get authErrorSignInCanceled;
+
+  /// No description provided for @authErrorSignInTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in timed out. Update Google Play Services and try again.'**
+  String get authErrorSignInTimeout;
+
+  /// No description provided for @authErrorInvalidCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Google returned an invalid credential. Please try again.'**
+  String get authErrorInvalidCredential;
+
+  /// No description provided for @authErrorApiKeyInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The Firebase API key for this build is not valid.'**
+  String get authErrorApiKeyInvalid;
+
+  /// No description provided for @authErrorUnexpected.
+  ///
+  /// In en, this message translates to:
+  /// **'An unexpected error occurred. Please try again.'**
+  String get authErrorUnexpected;
+
   /// No description provided for @formula.
   ///
   /// In en, this message translates to:

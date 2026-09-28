@@ -560,6 +560,40 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authErrorDefault => 'فشل المصادقة';
 
   @override
+  String get authErrorSignInFailed =>
+      'فشل تسجيل الدخول عبر Google. التطبيق غير مسجّل ببصمة توقيع هذا الإصدار في Firebase.';
+
+  @override
+  String get authErrorDeveloperError =>
+      'رفض Google توقيع التطبيق. أضف بصمة SHA-1 و SHA-256 لهذا الإصدار في إعدادات مشروع Firebase.';
+
+  @override
+  String get authErrorNetwork =>
+      'خطأ في الشبكة. تأكد من اتصالك وأن خدمة Google Play محدثة.';
+
+  @override
+  String get authErrorSignInRequired =>
+      'تعذّر إكمال تسجيل الدخول عبر Google. حاول مرة أخرى.';
+
+  @override
+  String get authErrorSignInCanceled => 'تم إلغاء تسجيل الدخول عبر Google.';
+
+  @override
+  String get authErrorSignInTimeout =>
+      'انتهت مهلة تسجيل الدخول عبر Google. حدّث خدمة Google Play وحاول مجدداً.';
+
+  @override
+  String get authErrorInvalidCredential =>
+      'أعاد Google بيانات اعتماد غير صالحة. حاول مرة أخرى.';
+
+  @override
+  String get authErrorApiKeyInvalid =>
+      'مفتاح Firebase API الخاص بهذا الإصدار غير صالح.';
+
+  @override
+  String get authErrorUnexpected => 'حدث خطأ غير متوقع. حاول مرة أخرى.';
+
+  @override
   String get formula => 'المعادلة';
 
   @override

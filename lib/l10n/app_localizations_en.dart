@@ -561,6 +561,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authErrorDefault => 'Authentication failed';
 
   @override
+  String get authErrorSignInFailed =>
+      'Google sign-in failed. The app is not registered with this build\'s signing key in Firebase.';
+
+  @override
+  String get authErrorDeveloperError =>
+      'Google rejected the app signature. Add this build\'s SHA-1 and SHA-256 fingerprint in Firebase → Project settings.';
+
+  @override
+  String get authErrorNetwork =>
+      'Network error. Check your connection and that Google Play Services is up to date.';
+
+  @override
+  String get authErrorSignInRequired =>
+      'Google sign-in could not be completed. Please try again.';
+
+  @override
+  String get authErrorSignInCanceled => 'Google sign-in was cancelled.';
+
+  @override
+  String get authErrorSignInTimeout =>
+      'Google sign-in timed out. Update Google Play Services and try again.';
+
+  @override
+  String get authErrorInvalidCredential =>
+      'Google returned an invalid credential. Please try again.';
+
+  @override
+  String get authErrorApiKeyInvalid =>
+      'The Firebase API key for this build is not valid.';
+
+  @override
+  String get authErrorUnexpected =>
+      'An unexpected error occurred. Please try again.';
+
+  @override
   String get formula => 'Formula';
 
   @override

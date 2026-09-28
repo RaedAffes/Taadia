@@ -131,6 +131,9 @@ class _IslamicHeaderState extends State<IslamicHeader>
 
   static const int _dotCount = 35;
   static const double _hitRadius = 30;
+  static const Duration _tickInterval = Duration(milliseconds: 32);
+  final ValueNotifier<int> _paintTrigger = ValueNotifier<int>(0);
+  Duration _lastTickElapsed = Duration.zero;
   final math.Random _rng = math.Random(42);
   List<_DotInfo>? _dots;
 
@@ -163,19 +166,33 @@ class _IslamicHeaderState extends State<IslamicHeader>
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((_) {
-      if (_dots == null) return;
-      setState(() {
-        for (final dot in _dots!) {
-          dot.update(_rng);
-        }
-      });
-    })..start();
+    _ticker = createTicker(_onTick)..start();
+  }
+
+  void _onTick(Duration elapsed) {
+    final dots = _dots;
+    if (dots == null) return;
+    if (elapsed - _lastTickElapsed < _tickInterval) return;
+    _lastTickElapsed = elapsed;
+    for (final dot in dots) {
+      dot.update(_rng);
+    }
+    _paintTrigger.value++;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_dots == null) {
+      final size = MediaQuery.sizeOf(context);
+      _initDots(Size(size.width, widget.height));
+    }
   }
 
   @override
   void dispose() {
     _ticker.dispose();
+    _paintTrigger.dispose();
     super.dispose();
   }
 
@@ -237,10 +254,6 @@ class _IslamicHeaderState extends State<IslamicHeader>
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, height);
         _headerSize = size;
-        _dots ??= () {
-          _initDots(size);
-          return _dots;
-        }();
         for (final dot in _dots!) {
           dot.maxX = size.width;
           dot.maxY = size.height;
@@ -277,9 +290,12 @@ class _IslamicHeaderState extends State<IslamicHeader>
               clipBehavior: Clip.hardEdge,
               children: [
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: _DotsPainter(
-                      dots: _dots!,
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _DotsPainter(
+                        dots: _dots!,
+                        repaint: _paintTrigger,
+                      ),
                     ),
                   ),
                 ),
@@ -419,8 +435,8 @@ class _IslamicHeaderState extends State<IslamicHeader>
 class _DotsPainter extends CustomPainter {
   final List<_DotInfo> dots;
 
-  _DotsPainter({required this.dots});
-
+  _DotsPainter({required this.dots, required Listenable repaint})
+      : super(repaint: repaint);
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..style = PaintingStyle.fill;
@@ -435,5 +451,5 @@ class _DotsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DotsPainter old) => true;
+  bool shouldRepaint(covariant _DotsPainter old) => false;
 }

@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +9,14 @@ class PexelsBackgroundService {
   static const _baseUrl = 'https://api.pexels.com/v1/search';
   static const _prefsKey = 'pexels_background_url';
   static const _maxImageWidth = 1440;
+
+  /// Single fixed decode width shared by the precache and every widget that
+  /// paints this image. The widget used to decode at the device width while
+  /// the precache used the full download, so the two produced different
+  /// image-cache keys and the full-screen decode was redone on every route
+  /// push. The image is drawn behind an 80% opaque scrim, so a lower decode
+  /// resolution is not visible.
+  static const int decodeWidth = 1080;
 
   static final _queries = [
     'mosque interior',
@@ -118,17 +125,28 @@ class PexelsBackgroundService {
   }
 
   void _precacheImage(String url) {
+    final context = _precacheContext;
+    if (context == null || !context.mounted) return;
     try {
-      final imageProvider = NetworkImage(url);
-      imageProvider.resolve(const ImageConfiguration()).addListener(
-        ImageStreamListener((_, __) {
-          debugPrint('PexelsBackgroundService: image precached successfully');
-        }, onError: (e, __) {
-          debugPrint('PexelsBackgroundService: precache error: $e');
-        }),
-      );
+      precacheImage(
+        ResizeImage(NetworkImage(url), width: decodeWidth),
+        context,
+      ).then((_) {
+        debugPrint('PexelsBackgroundService: image precached successfully');
+      }, onError: (Object e) {
+        debugPrint('PexelsBackgroundService: precache error: $e');
+      });
     } catch (e) {
       debugPrint('PexelsBackgroundService: precache failed: $e');
     }
+  }
+
+  BuildContext? _precacheContext;
+
+  /// Supplied by the app shell so precaching can run off the root context.
+  void attachContext(BuildContext context) {
+    _precacheContext = context;
+    final url = _cachedUrl;
+    if (url != null) _precacheImage(url);
   }
 }

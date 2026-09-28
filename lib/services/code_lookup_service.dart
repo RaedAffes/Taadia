@@ -51,6 +51,7 @@ class CodeLookupService extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   StreamSubscription<User?>? _authSub;
   StreamSubscription<QuerySnapshot>? _pendingWatcher;
+  final List<StreamSubscription<QuerySnapshot>> _extraWatchers = [];
 
   Map<String, CachedTaadia> _codeToTaadia = {};
 
@@ -105,36 +106,41 @@ class CodeLookupService extends ChangeNotifier {
 
   Future<void> clear() async {
     _codeToTaadia.clear();
-    _pendingWatcher?.cancel();
-    _pendingWatcher = null;
+    _cancelWatchers();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_storageKey);
     notifyListeners();
   }
 
-  void _setupPendingWatcher() {
+  /// Cancels every pending watcher. Previously only the first subscription of
+  /// the multi-code branch was retained (`_pendingWatcher ??= sub`), so each
+  /// re-entry into this code leaked the rest as live Firestore listeners.
+  void _cancelWatchers() {
     _pendingWatcher?.cancel();
     _pendingWatcher = null;
+    for (final sub in _extraWatchers) {
+      sub.cancel();
+    }
+    _extraWatchers.clear();
+  }
+
+  void _setupPendingWatcher() {
+    _cancelWatchers();
 
     final codes = pendingCodes;
     if (codes.isEmpty || !_connectivityService.isOnline) return;
 
-    if (codes.length == 1) {
-      _pendingWatcher = _firestore
+    for (final code in codes) {
+      final sub = _firestore
           .collection('taadia')
-          .where('accessCode', isEqualTo: codes.first)
+          .where('accessCode', isEqualTo: code)
           .where('status', isEqualTo: 'active')
           .snapshots()
-          .listen((snapshot) => _handleWatcherSnapshot(snapshot));
-    } else {
-      for (final code in codes) {
-        final sub = _firestore
-            .collection('taadia')
-            .where('accessCode', isEqualTo: code)
-            .where('status', isEqualTo: 'active')
-            .snapshots()
-            .listen((snapshot) => _handleWatcherSnapshot(snapshot, forCode: code));
-        _pendingWatcher ??= sub;
+          .listen((snapshot) => _handleWatcherSnapshot(snapshot, forCode: code));
+      if (_pendingWatcher == null) {
+        _pendingWatcher = sub;
+      } else {
+        _extraWatchers.add(sub);
       }
     }
   }
@@ -241,14 +247,13 @@ class CodeLookupService extends ChangeNotifier {
         onCodeResolved?.call();
       });
     } else {
-      _pendingWatcher?.cancel();
-      _pendingWatcher = null;
+      _cancelWatchers();
     }
   }
 
   @override
   void dispose() {
-    _pendingWatcher?.cancel();
+    _cancelWatchers();
     _connectivityService.removeListener(_onConnectivityChanged);
     _authSub?.cancel();
     super.dispose();

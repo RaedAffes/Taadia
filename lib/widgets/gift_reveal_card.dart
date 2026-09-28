@@ -21,6 +21,7 @@ class _GiftRevealCardState extends State<GiftRevealCard>
     with TickerProviderStateMixin {
   late final AnimationController _mainController;
   late final AnimationController _confettiController;
+  late final Listenable _animation;
   bool _revealed = false;
 
   @override
@@ -29,15 +30,12 @@ class _GiftRevealCardState extends State<GiftRevealCard>
     _mainController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3000),
-    )..addListener(() {
-        if (mounted) setState(() {});
-      });
+    );
     _confettiController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
-    )..addListener(() {
-        if (mounted) setState(() {});
-      });
+    );
+    _animation = Listenable.merge([_mainController, _confettiController]);
     if (widget.showGift && !_revealed) {
       _startReveal();
     }
@@ -75,34 +73,51 @@ class _GiftRevealCardState extends State<GiftRevealCard>
   Widget build(BuildContext context) {
     if (!widget.showGift || _revealed) return widget.child;
 
-    final t = _mainController.value;
+    // The animation drives only the decorative overlay. Driving it from a
+    // ListenableBuilder instead of a per-frame setState() means the revealed
+    // child is never part of a widget-tree rebuild.
+    final child = widget.child;
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        widget.child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: _GiftPainter(
-                openProgress: t,
-                confettiProgress: _confettiController.value,
-              ),
-            ),
-          ),
-        ),
-        if (t > 0.55)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: ((t - 0.55) / 0.45).clamp(0.0, 1.0),
-                child: Transform.scale(
-                  scale: 0.9 + ((t - 0.55) / 0.45).clamp(0.0, 1.0) * 0.1,
-                  child: widget.child,
+        child,
+        ListenableBuilder(
+          listenable: _animation,
+          builder: (context, _) {
+            final t = _mainController.value;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _GiftPainter(
+                          openProgress: t,
+                          confettiProgress: _confettiController.value,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
+                if (t > 0.55)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: ((t - 0.55) / 0.45).clamp(0.0, 1.0),
+                        child: Transform.scale(
+                          scale:
+                              0.9 + ((t - 0.55) / 0.45).clamp(0.0, 1.0) * 0.1,
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ],
     );
   }

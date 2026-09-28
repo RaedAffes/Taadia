@@ -27,6 +27,7 @@ class _TheatreCurtainRevealState extends State<TheatreCurtainReveal>
   late AnimationController _glitterController;
   late Animation<double> _curtainAnimation;
   late Animation<double> _shimmerAnimation;
+  late final Listenable _animation;
   bool _revealed = false;
 
   @override
@@ -50,12 +51,10 @@ class _TheatreCurtainRevealState extends State<TheatreCurtainReveal>
       CurvedAnimation(parent: _glitterController, curve: Curves.linear),
     );
 
-    _curtainController.addListener(() {
-      if (mounted) setState(() {});
-    });
-    _glitterController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _animation = Listenable.merge([
+      _curtainAnimation,
+      _glitterController,
+    ]);
 
     if (widget.showImmediately) {
       _startSequence();
@@ -87,7 +86,18 @@ class _TheatreCurtainRevealState extends State<TheatreCurtainReveal>
     return Stack(
       children: [
         widget.child,
-        if (!_revealed) _buildCurtainOverlay(),
+        // The shimmer repeats at display refresh rate for the whole pause +
+        // reveal sequence. Driving it from a ListenableBuilder keeps the
+        // revealed child out of the per-frame rebuild; only the painted
+        // curtain layer is re-rendered, and only inside its own repaint
+        // boundary.
+        if (!_revealed)
+          ListenableBuilder(
+            listenable: _animation,
+            builder: (context, _) => RepaintBoundary(
+              child: _buildCurtainOverlay(),
+            ),
+          ),
       ],
     );
   }

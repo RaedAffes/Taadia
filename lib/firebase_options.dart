@@ -50,9 +50,15 @@ class DefaultFirebaseOptions {
     measurementId: 'G-BMT930FJY2',
   );
 
+  /// Must stay identical to `mobilesdk_app_id` in
+  /// `android/app/google-services.json` (`1:308482841964:android:567f48...`).
+  /// It previously pointed at a *different* Android app registration
+  /// (`0b662f4ca36121506b6749`) in the same project, so the Dart-side
+  /// FirebaseApp disagreed with the one the native SDK builds from
+  /// google-services.json.
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyB2zzvmEP77k3xQkojNozHFayYoYijtBCQ',
-    appId: '1:308482841964:android:0b662f4ca36121506b6749',
+    appId: '1:308482841964:android:567f4849bfde06596b6749',
     messagingSenderId: '308482841964',
     projectId: 'ta3dia',
     storageBucket: 'ta3dia.firebasestorage.app',

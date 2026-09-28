@@ -42,19 +42,23 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(true);
-  FirebaseFirestore.instance.settings = Settings(
+  FirebaseFirestore.instance.settings = const Settings(
     persistenceEnabled: true,
-    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    cacheSizeBytes: 100 * 1024 * 1024,
   );
-  final quranService = QuranDownloadService.instance;
-  await quranService.init();
-  quranService.startBackgroundDownload();
-  PexelsBackgroundService.instance.init();
   runApp(MyApp());
-  if (!kIsWeb) {
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => initQuranWorkManager());
-  }
+  // Everything below is off the critical path to the first frame: it does
+  // blocking disk IO (listing + gzip recompressing cached Quran pages) and
+  // queues hundreds of HTTP requests.
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    PexelsBackgroundService.instance.init();
+    final quranService = QuranDownloadService.instance;
+    await quranService.init();
+    quranService.startBackgroundDownload();
+    if (!kIsWeb) {
+      initQuranWorkManager();
+    }
+  });
 }
 
 class MyApp extends StatelessWidget {
@@ -115,150 +119,24 @@ class _AppBody extends StatelessWidget {
         ),
         ChangeNotifierProvider(create: (context) => AppState()),
       ],
-      child: Consumer<AppState>(
-        builder: (context, state, _) => MaterialApp(
+      child: Selector<AppState, _AppSettings>(
+        selector: (_, state) => _AppSettings(state.themeMode, state.locale),
+        builder: (context, settings, _) => MaterialApp(
             title: 'Taadia',
             scrollBehavior: const NoOverscrollBehavior(),
             debugShowCheckedModeBanner: false,
-            themeMode: state.themeMode,
-            themeAnimationDuration: Duration(milliseconds: 200),
-            themeAnimationCurve: Curves.easeOut,
-            locale: state.locale,
-            builder: (context, child) =>
-                OfflineObserver(child: Directionality(
-                  textDirection: state.locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-                  child: child!
-                )),
+            themeMode: settings.themeMode,
+            theme: _lightTheme,
+            darkTheme: _darkTheme,
+            locale: settings.locale,
+            builder: (context, child) {
+              // Gives the background service a context so it can precache the
+              // decoded background before the first route is pushed.
+              PexelsBackgroundService.instance.attachContext(context);
+              return OfflineObserver(child: child!);
+            },
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.light(
-              primary: Color(0xFF8B7D6B),
-              secondary: Color(0xFFA0937D),
-              surface: Color(0xFFF5F0EB),
-              onPrimary: Colors.white,
-              onSecondary: Colors.white,
-              onSurface: Color(0xFF3E3A36),
-            ),
-            scaffoldBackgroundColor: Color(0xFFF5F0EB),
-            appBarTheme: AppBarTheme(
-              backgroundColor: Colors.white,
-              foregroundColor: Color(0xFF3E3A36),
-              elevation: 0.5,
-              centerTitle: true,
-            ),
-            cardTheme: CardThemeData(
-              color: Colors.white,
-              elevation: 1,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            elevatedButtonTheme: ElevatedButtonThemeData(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFF8B7D6B),
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            inputDecorationTheme: InputDecorationTheme(
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              filled: true,
-              fillColor: Color(0xFFFAFAF7),
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-            ),
-            floatingActionButtonTheme: FloatingActionButtonThemeData(
-              backgroundColor: Color(0xFF8B7D6B),
-              foregroundColor: Colors.white,
-            ),
-            dividerTheme: DividerThemeData(color: Color(0xFFE8E3DD)),
-            snackBarTheme: SnackBarThemeData(
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              elevation: 4,
-            ),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            colorScheme: ColorScheme.dark(
-              primary: Color(0xFFA0937D),
-              secondary: Color(0xFF8B7D6B),
-              surface: Color(0xFF4A443E),
-              onPrimary: Colors.white,
-              onSecondary: Colors.white,
-              onSurface: Color(0xFFF0EBE6),
-            ),
-            scaffoldBackgroundColor: Color(0xFF3E3A36),
-            appBarTheme: AppBarTheme(
-              backgroundColor: Color(0xFF4A443E),
-              foregroundColor: Color(0xFFF0EBE6),
-              elevation: 0.5,
-              centerTitle: true,
-            ),
-            cardTheme: CardThemeData(
-              color: Color(0xFF4A443E),
-              elevation: 1,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            elevatedButtonTheme: ElevatedButtonThemeData(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFFA0937D),
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            inputDecorationTheme: InputDecorationTheme(
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              filled: true,
-              fillColor: Colors.white,
-              labelStyle: TextStyle(color: Color(0xFF6B5D4F)),
-              hintStyle: TextStyle(color: Color(0xFFA0937D)),
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-            ),
-            textSelectionTheme: TextSelectionThemeData(
-              cursorColor: Color(0xFF8B7D6B),
-            ),
-            textTheme: TextTheme(
-              bodyLarge: TextStyle(color: Color(0xFF3E3A36)),
-              bodyMedium: TextStyle(color: Color(0xFF3E3A36)),
-              labelLarge: TextStyle(color: Color(0xFF6B5D4F)),
-            ),
-            floatingActionButtonTheme: FloatingActionButtonThemeData(
-              backgroundColor: Color(0xFFA0937D),
-              foregroundColor: Colors.white,
-            ),
-            dividerTheme: DividerThemeData(color: Color(0xFF5A544E)),
-            drawerTheme: DrawerThemeData(backgroundColor: Color(0xFF4A443E)),
-            snackBarTheme: SnackBarThemeData(
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              elevation: 4,
-            ),
-          ),
           home: AuthWrapper(),
         ),
       ),
@@ -275,6 +153,10 @@ class _AuthWrapperState extends State<AuthWrapper> {
   final FirebaseAnalytics analytics = FirebaseAnalytics.instance;
   String? _trackedUid;
   bool? _trackedIsAdmin;
+
+  // Cached: calling authStateChanges() inside build() created a brand new
+  // stream on every AuthService notification, cancelling and re-subscribing.
+  final Stream<User?> _authStream = FirebaseAuth.instance.authStateChanges();
 
   void _trackSession(User user, bool isAdmin) {
     if (_trackedUid == user.uid && _trackedIsAdmin == isAdmin) return;
@@ -295,9 +177,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    final authService = context.watch<AuthService>();
+    final authState = context.select<AuthService, _AuthGate>(
+      (a) => _AuthGate(a.appUser != null, a.isAdmin),
+    );
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+      stream: _authStream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return _buildLoading();
@@ -310,13 +194,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
           return LoginScreen();
         }
 
-        if (authService.appUser == null) {
+        if (!authState.hasProfile) {
           return _buildLoading();
         }
 
-        _trackSession(user, authService.isAdmin);
+        _trackSession(user, authState.isAdmin);
 
-        return authService.isAdmin
+        return authState.isAdmin
             ? AdminManageTaadiaScreen()
             : HomeScreen();
       },
@@ -364,3 +248,159 @@ class _AuthWrapperState extends State<AuthWrapper> {
     );
   }
 }
+
+class _AuthGate {
+  final bool hasProfile;
+  final bool isAdmin;
+
+  const _AuthGate(this.hasProfile, this.isAdmin);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _AuthGate &&
+      other.hasProfile == hasProfile &&
+      other.isAdmin == isAdmin;
+
+  @override
+  int get hashCode => Object.hash(hasProfile, isAdmin);
+}
+
+class _AppSettings {
+  final ThemeMode themeMode;
+  final Locale locale;
+
+  const _AppSettings(this.themeMode, this.locale);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _AppSettings &&
+      other.themeMode == themeMode &&
+      other.locale == locale;
+
+  @override
+  int get hashCode => Object.hash(themeMode, locale);
+}
+
+final ThemeData _lightTheme = ThemeData(
+  useMaterial3: true,
+  colorScheme: const ColorScheme.light(
+    primary: Color(0xFF8B7D6B),
+    secondary: Color(0xFFA0937D),
+    surface: Color(0xFFF5F0EB),
+    onPrimary: Colors.white,
+    onSecondary: Colors.white,
+    onSurface: Color(0xFF3E3A36),
+  ),
+  scaffoldBackgroundColor: const Color(0xFFF5F0EB),
+  appBarTheme: const AppBarTheme(
+    backgroundColor: Colors.white,
+    foregroundColor: Color(0xFF3E3A36),
+    elevation: 0.5,
+    centerTitle: true,
+  ),
+  cardTheme: CardThemeData(
+    color: Colors.white,
+    elevation: 1,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    ),
+  ),
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: const Color(0xFF8B7D6B),
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+      ),
+    ),
+  ),
+  inputDecorationTheme: InputDecorationTheme(
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+    ),
+    filled: true,
+    fillColor: const Color(0xFFFAFAF7),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+  ),
+  floatingActionButtonTheme: const FloatingActionButtonThemeData(
+    backgroundColor: Color(0xFF8B7D6B),
+    foregroundColor: Colors.white,
+  ),
+  dividerTheme: const DividerThemeData(color: Color(0xFFE8E3DD)),
+  snackBarTheme: SnackBarThemeData(
+    behavior: SnackBarBehavior.floating,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    ),
+    elevation: 4,
+  ),
+);
+
+final ThemeData _darkTheme = ThemeData(
+  useMaterial3: true,
+  brightness: Brightness.dark,
+  colorScheme: const ColorScheme.dark(
+    primary: Color(0xFFA0937D),
+    secondary: Color(0xFF8B7D6B),
+    surface: Color(0xFF4A443E),
+    onPrimary: Colors.white,
+    onSecondary: Colors.white,
+    onSurface: Color(0xFFF0EBE6),
+  ),
+  scaffoldBackgroundColor: const Color(0xFF3E3A36),
+  appBarTheme: const AppBarTheme(
+    backgroundColor: Color(0xFF4A443E),
+    foregroundColor: Color(0xFFF0EBE6),
+    elevation: 0.5,
+    centerTitle: true,
+  ),
+  cardTheme: CardThemeData(
+    color: const Color(0xFF4A443E),
+    elevation: 1,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    ),
+  ),
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: const Color(0xFFA0937D),
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+      ),
+    ),
+  ),
+  inputDecorationTheme: InputDecorationTheme(
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+    ),
+    filled: true,
+    fillColor: Colors.white,
+    labelStyle: const TextStyle(color: Color(0xFF6B5D4F)),
+    hintStyle: const TextStyle(color: Color(0xFFA0937D)),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+  ),
+  textSelectionTheme: const TextSelectionThemeData(
+    cursorColor: Color(0xFF8B7D6B),
+  ),
+  textTheme: const TextTheme(
+    bodyLarge: TextStyle(color: Color(0xFF3E3A36)),
+    bodyMedium: TextStyle(color: Color(0xFF3E3A36)),
+    labelLarge: TextStyle(color: Color(0xFF6B5D4F)),
+  ),
+  floatingActionButtonTheme: const FloatingActionButtonThemeData(
+    backgroundColor: Color(0xFFA0937D),
+    foregroundColor: Colors.white,
+  ),
+  dividerTheme: const DividerThemeData(color: Color(0xFF5A544E)),
+  drawerTheme: const DrawerThemeData(backgroundColor: Color(0xFF4A443E)),
+  snackBarTheme: SnackBarThemeData(
+    behavior: SnackBarBehavior.floating,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    ),
+    elevation: 4,
+  ),
+);
