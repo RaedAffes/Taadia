@@ -147,30 +147,37 @@ class _AppScaffoldState extends State<AppScaffold> {
           // its own end.
           appBar: PreferredSize(
             preferredSize: Size.fromHeight(headerHeight),
-            child: IslamicHeader(
-              title: widget.title ?? '',
-              subtitle: widget.subtitle,
-              height: headerHeight,
-              leading: Builder(
-                builder: (ctx) {
-                  final isFirst = ModalRoute.of(ctx)?.isFirst ?? true;
-                  return IconButton(
-                    icon: Icon(
-                      isFirst ? Icons.menu : Icons.arrow_back,
-                      color: Colors.white,
-                    ),
-                    tooltip: isFirst ? null : l.goBack,
-                    onPressed: () {
-                      if (isFirst) {
-                        Scaffold.of(ctx).openEndDrawer();
-                      } else {
-                        Navigator.of(ctx).pop();
-                      }
-                    },
-                  );
-                },
+            // The header's height changes on every 2px step of a scroll, so its
+            // layer is re-rastered on every one of those steps. Wrapping it in
+            // its own RepaintBoundary keeps that re-raster confined to the
+            // header instead of invalidating the body's layer too, and keeps the
+            // 35 animated header dots from dirtying the form behind them.
+            child: RepaintBoundary(
+              child: IslamicHeader(
+                title: widget.title ?? '',
+                subtitle: widget.subtitle,
+                height: headerHeight,
+                leading: Builder(
+                  builder: (ctx) {
+                    final isFirst = ModalRoute.of(ctx)?.isFirst ?? true;
+                    return IconButton(
+                      icon: Icon(
+                        isFirst ? Icons.menu : Icons.arrow_back,
+                        color: Colors.white,
+                      ),
+                      tooltip: isFirst ? null : l.goBack,
+                      onPressed: () {
+                        if (isFirst) {
+                          Scaffold.of(ctx).openEndDrawer();
+                        } else {
+                          Navigator.of(ctx).pop();
+                        }
+                      },
+                    );
+                  },
+                ),
+                actions: widget.actions,
               ),
-              actions: widget.actions,
             ),
           ),
           endDrawer: _buildDrawer(

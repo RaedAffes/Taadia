@@ -26,6 +26,54 @@ import 'package:ta3dia/widgets/offline_observer.dart';
 
 import 'firebase_options.dart';
 
+/// A plain cross-fade for route changes.
+///
+/// The Material 3 default on Android is a zoom-forward transition: it keeps a
+/// second copy of the incoming route alive and animates a scale transform over
+/// it, while the outgoing route is still mounted and painting. Every screen in
+/// this app sits on a full-bleed [TaadiaBackground] photo, so both copies get
+/// re-rastered on every frame of the animation and navigation between any two
+/// screens stutters.
+///
+/// A cross-fade is a plain opacity animation: one route is composited over the
+/// other with no transform, so the already-rastered child layers are reused
+/// and the transition stays on the raster thread. It is also shorter than the
+/// Material default, which is what makes a tap feel like it landed immediately.
+class _FadePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _FadePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    // secondaryAnimation is the outgoing route's own exit animation. Keeping
+    // it at 1.0 (instead of fading the old screen out underneath) means a
+    // single route is on screen at a time after the transition completes.
+    return FadeTransition(
+      opacity: CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOut,
+        reverseCurve: Curves.easeIn,
+      ),
+      child: child,
+    );
+  }
+}
+
+const PageTransitionsTheme _pageTransitionsTheme = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: _FadePageTransitionsBuilder(),
+    TargetPlatform.iOS: _FadePageTransitionsBuilder(),
+    TargetPlatform.macOS: _FadePageTransitionsBuilder(),
+    TargetPlatform.windows: _FadePageTransitionsBuilder(),
+    TargetPlatform.linux: _FadePageTransitionsBuilder(),
+  },
+);
+
 class NoOverscrollBehavior extends ScrollBehavior {
   const NoOverscrollBehavior();
   @override
@@ -283,6 +331,7 @@ class _AppSettings {
 
 final ThemeData _lightTheme = ThemeData(
   useMaterial3: true,
+  pageTransitionsTheme: _pageTransitionsTheme,
   colorScheme: const ColorScheme.light(
     primary: Color(0xFF8B7D6B),
     secondary: Color(0xFFA0937D),
@@ -340,6 +389,7 @@ final ThemeData _lightTheme = ThemeData(
 final ThemeData _darkTheme = ThemeData(
   useMaterial3: true,
   brightness: Brightness.dark,
+  pageTransitionsTheme: _pageTransitionsTheme,
   colorScheme: const ColorScheme.dark(
     primary: Color(0xFFA0937D),
     secondary: Color(0xFF8B7D6B),

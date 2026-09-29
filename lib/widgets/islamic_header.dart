@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -139,6 +140,19 @@ class _IslamicHeaderState extends State<IslamicHeader>
   final math.Random _rng = math.Random(42);
   List<_DotInfo>? _dots;
 
+  /// Set while the header is actively resizing, i.e. while the user is
+  /// scrolling. Cleared [_kSettleDelay] after the last size change.
+  bool _isCollapsing = false;
+  Timer? _settleTimer;
+
+  static const Duration _kSettleDelay = Duration(milliseconds: 180);
+
+  /// True while the dot drift should be running: the header has room for it
+  /// and is not currently being resized.
+  bool get _shouldDrift {
+    return !_isCollapsing && _collapseProgress < 1.0;
+  }
+
   // Smooth content transitions based on height
   double get _collapseProgress {
     return ((_kMaxHeight - widget.height) / (_kMaxHeight - _kMinHeight))
@@ -177,12 +191,32 @@ class _IslamicHeaderState extends State<IslamicHeader>
   /// for frame budget. It is pointless once the header is fully compacted
   /// (only [_kMinHeight] of it is left, and the dots sit behind the app bar
   /// content there), so the ticker is stopped for that whole range.
+  ///
+  /// It is also stopped *while the header is resizing*. AppScaffold drives the
+  /// height from the scroll offset in 2px steps, so during a drag the header
+  /// rebuilds and re-rasters on every step anyway; running a 31Hz repaint on top
+  /// of that is what turned a fast fling into visible stutter. The dots are
+  /// decoration behind a moving app bar, so freezing them for the duration of a
+  /// scroll and resuming [_kSettleDelay] after it ends is not visible, and it
+  /// hands the whole frame budget to the page that is actually moving.
   void _syncTicker() {
-    if (_collapseProgress >= 1.0) {
+    if (_shouldDrift) {
+      if (!_ticker.isActive) _ticker.start();
+    } else {
       _ticker.stop();
-    } else if (!_ticker.isActive) {
-      _ticker.start();
     }
+  }
+
+  /// Arms (or re-arms) the settle timer, so the drift resumes shortly after the
+  /// header stops moving rather than immediately on the first size change.
+  void _markCollapsing() {
+    _isCollapsing = true;
+    _settleTimer?.cancel();
+    _settleTimer = Timer(_kSettleDelay, () {
+      _isCollapsing = false;
+      _syncTicker();
+    });
+    _syncTicker();
   }
 
   void _onTick(Duration elapsed) {
@@ -200,7 +234,7 @@ class _IslamicHeaderState extends State<IslamicHeader>
   void didUpdateWidget(IslamicHeader oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.height != widget.height) {
-      _syncTicker();
+      _markCollapsing();
     }
   }
 
@@ -215,6 +249,7 @@ class _IslamicHeaderState extends State<IslamicHeader>
 
   @override
   void dispose() {
+    _settleTimer?.cancel();
     _ticker.dispose();
     _paintTrigger.dispose();
     super.dispose();

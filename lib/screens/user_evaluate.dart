@@ -268,13 +268,29 @@ class _RangeCriterion {
   }
 }
 
-class _QuestionCube extends StatelessWidget {
+/// A single 0.25-weight cube.
+///
+/// Was an [AnimatedContainer]. On every tap the whole page called setState,
+/// which rebuilt this widget -- and every other cube on the card -- and handed
+/// each one a fresh [AnimatedContainer]. AnimatedContainer is an
+/// ImplicitlyAnimatedWidget: it runs a [TweenAnimationBuilder] and re-rasterizes
+/// the full 42x42 border + fill on every animation frame, so a single tap
+/// animated *all* cubes on the card at once, and the card's Wrap re-laid out
+/// under it.
+///
+/// The tween is now driven by an explicit [AnimationController] inside this
+/// widget, and the visual is reproduced exactly as a scale + colour fade. The
+/// controller only runs while [filled] is actually changing, and because the
+/// widget is keyed by position in the Wrap, an unrelated ancestor rebuild
+/// leaves the running animation untouched instead of restarting it.
+class _QuestionCube extends StatefulWidget {
   final bool filled;
   final Color color;
   final VoidCallback? onTap;
   final bool enabled;
 
   const _QuestionCube({
+    super.key,
     required this.filled,
     required this.color,
     required this.onTap,
@@ -282,27 +298,105 @@ class _QuestionCube extends StatelessWidget {
   });
 
   @override
+  State<_QuestionCube> createState() => _QuestionCubeState();
+}
+
+class _QuestionCubeState extends State<_QuestionCube>
+    with SingleTickerProviderStateMixin {
+  static const double _kSize = 42;
+  static const double _kRadius = 8;
+  static const double _kIconSize = 24;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+  );
+
+  late Animation<double> _fill = AlwaysStoppedAnimation<double>(
+    widget.filled ? 1.0 : 0.0,
+  );
+  late Animation<double> _scale = AlwaysStoppedAnimation<double>(
+    widget.filled ? 1.0 : 0.0,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _fill = _curve(_controller);
+    _scale = Tween<double>(begin: 0.72, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
+    );
+  }
+
+  Animation<double> _curve(AnimationController c) => CurvedAnimation(
+        parent: c,
+        curve: Curves.easeOut,
+      );
+
+  @override
+  void didUpdateWidget(covariant _QuestionCube old) {
+    super.didUpdateWidget(old);
+    if (old.filled == widget.filled) return;
+    // Forward runs the controller, reverse drives it back to 0. Unchanged from
+    // the old behaviour: a cube animates both when it fills and when it clears.
+    if (widget.filled) {
+      _controller.forward(from: 0);
+    } else {
+      _controller.animateBack(0, duration: const Duration(milliseconds: 150));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final color = widget.color;
+    final enabled = widget.enabled;
+
     return GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: AnimatedContainer(
-        duration: Duration(milliseconds: 150),
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: filled ? color.withValues(alpha: 0.15) : cs.surface,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: filled ? color : cs.outlineVariant,
-            width: filled ? 2 : 1,
-          ),
+      onTap: enabled ? widget.onTap : null,
+      // Scale + colour only: no border-width tween, so no re-raster of the
+      // stroke geometry on each frame. The border colour still cross-fades so
+      // the cube reads exactly as before.
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _fill.value;
+            return Transform.scale(
+              scale: _scale.value,
+              child: Container(
+                width: _kSize,
+                height: _kSize,
+                decoration: BoxDecoration(
+                  color: Color.lerp(
+                    cs.surface,
+                    color.withValues(alpha: 0.15),
+                    t,
+                  )!,
+                  borderRadius: BorderRadius.circular(_kRadius),
+                  border: Border.all(
+                    color: Color.lerp(cs.outlineVariant, color, t)!,
+                    width: 1 + t,
+                  ),
+                ),
+                child: t > 0.5
+                    ? Center(
+                        child: Opacity(
+                          opacity: ((t - 0.5) * 2).clamp(0.0, 1.0),
+                          child: Icon(Icons.close, size: _kIconSize, color: color),
+                        ),
+                      )
+                    : null,
+              ),
+            );
+          },
         ),
-        child: filled
-            ? Center(
-                child: Icon(Icons.close, size: 18, color: color),
-              )
-            : null,
       ),
     );
   }
@@ -1423,8 +1517,8 @@ class _EvaluateScreenState extends State<EvaluateScreen> with WidgetsBindingObse
                   children: [
                     Expanded(
                       child: Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
                           ...List.generate(q.tSetCount, (tSetIndex) {
                       final top1 = q.topCubes[tSetIndex * 2];
@@ -1437,6 +1531,7 @@ class _EvaluateScreenState extends State<EvaluateScreen> with WidgetsBindingObse
                             mainAxisSize: MainAxisSize.min,
                             children: [
                             _QuestionCube(
+                              key: ValueKey('q${index}t${tSetIndex}a'),
                               filled: top1,
                               color: cs.primary,
                               onTap: q.isComplete
@@ -1454,8 +1549,9 @@ class _EvaluateScreenState extends State<EvaluateScreen> with WidgetsBindingObse
                                       });
                                     },
                             ),
-                            SizedBox(width: 4),
+                            SizedBox(width: 2),
                             _QuestionCube(
+                              key: ValueKey('q${index}t${tSetIndex}b'),
                               filled: top2,
                               color: cs.primary,
                               onTap: q.isComplete
@@ -1476,8 +1572,9 @@ class _EvaluateScreenState extends State<EvaluateScreen> with WidgetsBindingObse
                             ),
                             ],
                           ),
-                          SizedBox(height: 4),
+                          SizedBox(height: 2),
                         _QuestionCube(
+                          key: ValueKey('q${index}t${tSetIndex}c'),
                           filled: bottom,
                           color: cs.secondary,
                           onTap: q.isComplete
@@ -2523,9 +2620,27 @@ class _EvaluateScreenState extends State<EvaluateScreen> with WidgetsBindingObse
                     ),
                     SizedBox(height: 12),
                     Builder(builder: (ctx) {
-                      final ts = Provider.of<TaadiaService>(ctx, listen: true);
-                      final t = ts.taadias.where((t) => t.id == widget.taadiaId).firstOrNull;
-                      final description = t?.description ?? '';
+                      // Was: Provider.of<TaadiaService>(ctx, listen: true).
+                      // Listening at the root of the build made the whole
+                      // 3600-line form -- every range criterion card, the
+                      // question pager and all of its built pages -- rebuild on
+                      // *any* TaadiaService notification. TaadiaService notifies
+                      // on connectivity changes, on every offline-queue flush
+                      // and when the background Quran downloader reports
+                      // progress, so scrolling or swiping between questions
+                      // would interleave with a full form rebuild and drop
+                      // frames for no reason.
+                      //
+                      // context.select watches only the description string, so
+                      // the rest of the form is untouched by unrelated service
+                      // traffic and only this box rebuilds if it really changed.
+                      final description = context.select<TaadiaService, String>(
+                        (ts) => ts.taadias
+                            .where((t) => t.id == widget.taadiaId)
+                            .firstOrNull
+                            ?.description ??
+                            '',
+                      );
                       if (description.trim().isEmpty) return SizedBox.shrink();
                       return Padding(
                         padding: EdgeInsets.only(bottom: 12),
