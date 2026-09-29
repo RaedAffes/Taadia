@@ -63,7 +63,7 @@ class QuranDownloadService {
     for (final file in files) {
       try {
         if (await _isGzipped(file)) continue;
-        await file.writeAsBytes(gzip.encode(await file.readAsBytes()));
+        await file.writeAsBytes(await compute(_gzipBytes, await file.readAsBytes()));
       } catch (_) {}
     }
   }
@@ -109,7 +109,7 @@ class QuranDownloadService {
     } else if (_cacheDir != null) {
       try {
         final file = File('${_cacheDir!.path}/${page.toString().padLeft(3, '0')}.svg');
-        await file.writeAsBytes(gzip.encode(utf8.encode(svgContent)));
+        await file.writeAsBytes(await compute(_gzipString, svgContent));
       } catch (e) {
         debugPrint('QuranDownloadService: failed to write page $page to disk: $e');
       }
@@ -134,7 +134,7 @@ class QuranDownloadService {
         } else if (_cacheDir != null) {
           try {
             final file = File('${_cacheDir!.path}/${page.toString().padLeft(3, '0')}.svg');
-            await file.writeAsBytes(gzip.encode(utf8.encode(response.body)));
+            await file.writeAsBytes(await compute(_gzipString, response.body));
           } catch (e) {
             debugPrint('QuranDownloadService: failed to write page $page to disk: $e');
           }
@@ -184,3 +184,7 @@ class QuranDownloadService {
     _stopRequested = true;
   }
 }
+
+List<int> _gzipString(String s) => gzip.encode(utf8.encode(s));
+
+List<int> _gzipBytes(List<int> b) => gzip.encode(b);
