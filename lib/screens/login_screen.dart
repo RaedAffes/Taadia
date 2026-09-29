@@ -81,6 +81,59 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  /// The localized sign-in strings are deliberately vague: the same text covers
+  /// a rejected signing certificate, a disabled provider and a dropped network,
+  /// so they cannot be used to tell those apart. The raw PlatformException
+  /// behind them can, but it was only reachable through a transient snackbar
+  /// action that is easy to miss and disappears on its own. This panel keeps
+  /// the raw code and detail on screen for as long as the failure stands.
+  Widget _buildSignInDiagnostics(ColorScheme cs) {
+    return Consumer<AuthService>(
+      builder: (context, authService, child) {
+        final code = authService.errorCode;
+        final detail = authService.errorDetail;
+        if (code == null || code.isEmpty || detail == null || detail.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cs.errorContainer,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: cs.error),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'sign-in failed: $code',
+                  style: TextStyle(
+                    color: cs.onErrorContainer,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+                SizedBox(height: 4),
+                SelectableText(
+                  detail,
+                  style: TextStyle(
+                    color: cs.onErrorContainer,
+                    fontSize: 11,
+                    fontFamily: 'monospace',
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _signInAnonymously() async {
     widget.analytics.logEvent(
       name: 'sign_in_attempt',
@@ -480,6 +533,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       SizedBox(height: 20),
                       _buildGoogleButton(onTap: _signInWithGoogle, cs: cs),
+                      _buildSignInDiagnostics(cs),
                       SizedBox(height: 10),
                       _buildSocialButton(
                         icon: Icons.person_outline,
