@@ -22,10 +22,24 @@ class AuthService extends ChangeNotifier {
   List<AppUser> get allUsers => _allUsers;
 
   // Web OAuth client id. Must stay in sync with the `client_type: 3` entry in
-  // android/app/google-services.json. Do NOT use an Android (client_type 1)
-  // client here: Android clients are bound to a SHA-1 certificate, and the
-  // certificate Play re-signs AABs with is the Play App Signing key, not the
-  // upload key that key.properties points at.
+  // android/app/google-services.json.
+  //
+  // Passing the web client here does NOT exempt the app from certificate
+  // binding. It only controls the *audience* of the ID token, so that Firebase
+  // Auth accepts it; the credential is still minted by the legacy Play services
+  // flow (google_sign_in_android 6.x -> GoogleSignInOptions.requestIdToken),
+  // which identifies the app by package name + signing certificate SHA-1 and
+  // looks that pair up server-side against a `client_type: 1` Android OAuth
+  // client. Any certificate the app is ever distributed under must therefore be
+  // registered in the Firebase project, including the Play App Signing key that
+  // re-signs AABs. An unregistered certificate fails with DEVELOPER_ERROR
+  // (ApiException 10) before Firebase ever sees a credential.
+  //
+  // Registered for com.taadia.app in project 308482841964:
+  //   8fefea95...  debug keystore
+  //   43d76333...  upload keystore (android/app/release-keystore.jks)
+  //   ec6f9bea...  Play App Signing key
+  //   8b0ae694...  fourth certificate, origin unknown
   static const String _webClientId =
       '308482841964-lc4gs73gb1d3671l489n5k9u6dru88eh.apps.googleusercontent.com';
 

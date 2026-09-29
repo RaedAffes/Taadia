@@ -85,8 +85,13 @@ class CodeLookupService extends ChangeNotifier {
 
   Future<void> storeCodeMapping(String code, CachedTaadia taadia) async {
     _codeToTaadia[code] = taadia;
-    await _saveToPrefs();
+    // Notify before persisting. The list screens rebuild straight off this map,
+    // and awaiting the SharedPreferences write first put a disk round trip in
+    // front of the frame the user was waiting for after entering their code.
+    // _codeToTaadia is the source of truth for the session, so a failed write
+    // must not hold the UI back.
     notifyListeners();
+    await _saveToPrefs();
     _setupPendingWatcher();
   }
 

@@ -132,6 +132,8 @@ class _IslamicHeaderState extends State<IslamicHeader>
   static const int _dotCount = 35;
   static const double _hitRadius = 30;
   static const Duration _tickInterval = Duration(milliseconds: 32);
+  static const double _kMaxHeight = 200.0;
+  static const double _kMinHeight = 64.0;
   final ValueNotifier<int> _paintTrigger = ValueNotifier<int>(0);
   Duration _lastTickElapsed = Duration.zero;
   final math.Random _rng = math.Random(42);
@@ -139,9 +141,8 @@ class _IslamicHeaderState extends State<IslamicHeader>
 
   // Smooth content transitions based on height
   double get _collapseProgress {
-    final minH = 64.0;
-    final maxH = 200.0;
-    return ((maxH - widget.height) / (maxH - minH)).clamp(0.0, 1.0);
+    return ((_kMaxHeight - widget.height) / (_kMaxHeight - _kMinHeight))
+        .clamp(0.0, 1.0);
   }
 
   void _initDots(Size size) {
@@ -166,7 +167,22 @@ class _IslamicHeaderState extends State<IslamicHeader>
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker(_onTick)..start();
+    _ticker = createTicker(_onTick);
+    _syncTicker();
+  }
+
+  /// The dot drift is decorative and it used to run unconditionally for the
+  /// whole life of the widget -- a 31Hz repaint of the header whether or not
+  /// anything on screen had changed, which competes with the page's own scroll
+  /// for frame budget. It is pointless once the header is fully compacted
+  /// (only [_kMinHeight] of it is left, and the dots sit behind the app bar
+  /// content there), so the ticker is stopped for that whole range.
+  void _syncTicker() {
+    if (_collapseProgress >= 1.0) {
+      _ticker.stop();
+    } else if (!_ticker.isActive) {
+      _ticker.start();
+    }
   }
 
   void _onTick(Duration elapsed) {
@@ -178,6 +194,14 @@ class _IslamicHeaderState extends State<IslamicHeader>
       dot.update(_rng);
     }
     _paintTrigger.value++;
+  }
+
+  @override
+  void didUpdateWidget(IslamicHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.height != widget.height) {
+      _syncTicker();
+    }
   }
 
   @override
@@ -278,7 +302,12 @@ class _IslamicHeaderState extends State<IslamicHeader>
                 boxShadow: [
                   BoxShadow(
                     color: cs.shadow.withValues(alpha: 0.15),
-                    blurRadius: 12,
+                    // 5, not 12: the header is re-rastered on every step of the
+                    // collapse because its height changes, and a wide Gaussian
+                    // blur over a full-width 200px box is the single most
+                    // expensive thing in that repaint. 5 is visually the same
+                    // soft edge for a shadow this faint.
+                    blurRadius: 5,
                     offset: const Offset(0, 4),
                   ),
                 ],

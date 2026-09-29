@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -15,7 +17,6 @@ import 'package:ta3dia/screens/admin_taadia_results.dart';
 import 'package:ta3dia/screens/user_taadia_results.dart';
 import 'package:ta3dia/screens/user_evaluate.dart';
 import 'package:ta3dia/widgets/app_scaffold.dart';
-import 'package:ta3dia/widgets/gift_reveal_card.dart';
 
 class PublicTaadiasListScreen extends StatefulWidget {
   @override
@@ -77,9 +78,13 @@ class _PublicTaadiasListScreenState extends State<PublicTaadiasListScreen> {
               return;
             }
             await taadiaService.cacheTaadiaByCode(taadia);
-            await taadiaService.grantUserAccess(taadia.id, userId);
             if (!mounted) return;
             setState(() => _justAccessedId = taadia.id);
+            // Deliberately not awaited: this ends in a Firestore round trip and
+            // the card does not depend on it. grantUserAccess patches the local
+            // taadia list and notifies listeners synchronously before its first
+            // await, and falls back to the offline queue if the write fails.
+            unawaited(taadiaService.grantUserAccess(taadia.id, userId));
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && _scrollController.hasClients) {
                 _scrollController.animateTo(0, duration: Duration(milliseconds: 500), curve: Curves.easeOutCubic);
@@ -552,7 +557,6 @@ class _LazyList extends StatelessWidget {
                     l: l,
                     cs: cs,
                     isRtl: isRtl,
-                    showGift: justAccessedId == item.cachedTaadia!.id,
                     onDelete: onDeleteTaadia,
                   );
                 case _ItemType.accessible:
@@ -754,7 +758,6 @@ class _ResolvedCard extends StatelessWidget {
   final AppLocalizations l;
   final ColorScheme cs;
   final bool isRtl;
-  final bool showGift;
   final Future<void> Function(Taadia t)? onDelete;
 
   const _ResolvedCard({
@@ -764,7 +767,6 @@ class _ResolvedCard extends StatelessWidget {
     required this.l,
     required this.cs,
     required this.isRtl,
-    this.showGift = false,
     this.onDelete,
   });
 
@@ -951,7 +953,7 @@ class _ResolvedCard extends StatelessWidget {
         ),
       ),
     );
-    return showGift ? GiftRevealCard(showGift: true, child: card) : card;
+    return card;
   }
 }
 

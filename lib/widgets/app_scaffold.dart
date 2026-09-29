@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ta3dia/l10n/app_localizations.dart';
@@ -65,9 +67,15 @@ class _AppScaffoldState extends State<AppScaffold> {
   static const double _kHeaderMinHeight = 64.0;
 
   /// Vertical scroll travel over which the header goes from fully expanded to
-  /// fully compacted. This has to stay in sync with the two heights above, and
-  /// the incoming scroll offset is clamped to it: the header reaches its
-  /// minimum exactly when the page has been scrolled this far, and stays there.
+  /// fully compacted. This has to stay in sync with the two heights above.
+  ///
+  /// The incoming scroll offset is *normalised* against it rather than clamped
+  /// to it: a page that is only a little taller than the viewport has a
+  /// [ScrollMetrics.maxScrollExtent] well under this distance, so clamping the
+  /// raw offset pinned the header at an intermediate height with no further
+  /// scroll left to finish the job. Scaling by the available travel makes the
+  /// header reach [_kHeaderMinHeight] exactly at the end of the page, whatever
+  /// its length.
   static const double _kCollapseDistance =
       _kHeaderMaxHeight - _kHeaderMinHeight;
 
@@ -99,6 +107,26 @@ class _AppScaffoldState extends State<AppScaffold> {
     final isGuest = authFlags.isGuest;
     final isAdmin = authFlags.isAdmin;
     final cs = Theme.of(context).colorScheme;
+
+    // Built here, once per build of this State, and handed to the Scaffold
+    // below as a single instance. It used to be constructed inside the
+    // [ValueListenableBuilder], which meant every quantized 2px step of the
+    // header produced brand new widget instances for the whole body column --
+    // the evaluation page's Form, its range criterion cards, the 420px question
+    // pager -- so the entire subtree was rebuilt on every step of a slow drag.
+    // The Scaffold still re-lays the body out as the app bar slot resizes, but
+    // nothing in it rebuilds.
+    final bodyColumn = Column(
+      children: [
+        OfflineBanner(),
+        Expanded(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onBodyScrollNotification,
+            child: TaadiaBackground(child: widget.body),
+          ),
+        ),
+      ],
+    );
 
     // Has to sit above the Scaffold: the app bar height is sampled by
     // Scaffold.build(), so the notifier has to drive a Scaffold rebuild rather
@@ -152,46 +180,36 @@ class _AppScaffoldState extends State<AppScaffold> {
             isGuest: isGuest,
             isAdmin: isAdmin,
           ),
-          body: Column(
-            children: [
-              OfflineBanner(),
-              Expanded(
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    // depth == 0 is the body's own scroll view. Nested
-                    // scrollables -- the question pager's horizontal PageView,
-                    // the scrollable question text boxes -- bubble with a
-                    // greater depth and used to drag the header around while
-                    // the user was swiping between questions.
-                    if (notification.depth != 0 ||
-                        notification.metrics.axis != Axis.vertical) {
-                      return false;
-                    }
-                    if (notification is! ScrollUpdateNotification &&
-                        notification is! ScrollEndNotification) {
-                      return false;
-                    }
-                    final collapse = notification.metrics.pixels.clamp(
-                      0.0,
-                      _kCollapseDistance,
-                    );
-                    final quantized =
-                        (collapse / _kLayoutQuantum).roundToDouble() *
-                        _kLayoutQuantum;
-                    if (quantized != _collapseNotifier.value) {
-                      _collapseNotifier.value = quantized;
-                    }
-                    return false;
-                  },
-                  child: TaadiaBackground(child: widget.body),
-                ),
-              ),
-            ],
-          ),
+          body: bodyColumn,
           floatingActionButton: widget.floatingActionButton,
         );
       },
     );
+  }
+
+  bool _onBodyScrollNotification(ScrollNotification notification) {
+    // depth == 0 is the body's own scroll view. Nested scrollables -- the
+    // question pager's horizontal PageView, the scrollable question text boxes
+    // -- bubble with a greater depth and used to drag the header around while
+    // the user was swiping between questions.
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (notification is! ScrollUpdateNotification &&
+        notification is! ScrollEndNotification) {
+      return false;
+    }
+    final metrics = notification.metrics;
+    final travel = math.min(metrics.maxScrollExtent, _kCollapseDistance);
+    final collapse = travel <= 0
+        ? 0.0
+        : (metrics.pixels / travel).clamp(0.0, 1.0) * _kCollapseDistance;
+    final quantized =
+        (collapse / _kLayoutQuantum).roundToDouble() * _kLayoutQuantum;
+    if (quantized != _collapseNotifier.value) {
+      _collapseNotifier.value = quantized;
+    }
+    return false;
   }
 
   Widget _buildDrawer(

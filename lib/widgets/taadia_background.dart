@@ -27,25 +27,36 @@ class TaadiaBackground extends StatelessWidget {
             NetworkImage(pexelsUrl),
             width: PexelsBackgroundService.decodeWidth,
           );
-          return RepaintBoundary(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image(
-                  image: provider,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.low,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => Container(color: cs.surface),
+          // The boundary wraps the backdrop only, and the child sits beside it
+          // as a sibling instead of inside it. With the scrolling content in
+          // the same boundary, every scroll frame had to re-raster the
+          // full-screen BoxFit.cover photo and the alpha overlay together with
+          // the content; as a separate cached layer the backdrop is rastered
+          // once and the scroll only moves the content layer.
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image(
+                      image: provider,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.low,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => Container(color: cs.surface),
+                    ),
+                    ColoredBox(
+                      color: isDark
+                          ? const Color(0xFF3E3A36).withValues(alpha: 0.75)
+                          : const Color(0xFFF5F0EB).withValues(alpha: 0.80),
+                    ),
+                  ],
                 ),
-                ColoredBox(
-                  color: isDark
-                      ? const Color(0xFF3E3A36).withValues(alpha: 0.75)
-                      : const Color(0xFFF5F0EB).withValues(alpha: 0.80),
-                ),
-                child,
-              ],
-            ),
+              ),
+              child,
+            ],
           );
         }
 
