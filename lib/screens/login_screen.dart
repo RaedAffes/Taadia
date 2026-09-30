@@ -5,6 +5,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:ta3dia/l10n/app_localizations.dart';
 import 'package:ta3dia/screens/register_screen.dart';
 import 'package:ta3dia/services/auth_services.dart';
+import 'package:ta3dia/services/build_info.dart';
 import 'package:ta3dia/widgets/google_logo.dart';
 import 'package:ta3dia/widgets/taadia_background.dart';
 
@@ -20,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  BuildInfo _buildInfo = const BuildInfo();
 
   @override
   void dispose() {
@@ -97,8 +99,11 @@ class _LoginScreenState extends State<LoginScreen> {
       ..writeln('code: $code')
       ..writeln('locale: ${Localizations.localeOf(context).languageCode}')
       ..writeln('platform: ${Theme.of(context).platform.name}')
-      ..writeln('time: ${DateTime.now().toIso8601String()}')
-      ..write('detail: $detail');
+      ..writeln('time: ${DateTime.now().toIso8601String()}');
+    for (final line in _buildInfo.toReportLines()) {
+      buffer.writeln(line);
+    }
+    buffer.write('detail: $detail');
     return buffer.toString();
   }
 
@@ -130,6 +135,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: cs.onErrorContainer,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'v${_buildInfo.versionName ?? '?'} '
+                  '(${_buildInfo.versionCode ?? '?'}) '
+                  '· ${_buildInfo.signerSha1 ?? '?'}',
+                  style: TextStyle(
+                    color: cs.onErrorContainer,
+                    fontSize: 10,
+                    fontFamily: 'monospace',
                   ),
                 ),
                 SizedBox(height: 4),
@@ -365,6 +381,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    BuildInfo.load().then((info) {
+      if (mounted) setState(() => _buildInfo = info);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.analytics.logScreenView(screenName: 'login_screen');
     });
