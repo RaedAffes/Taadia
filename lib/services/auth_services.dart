@@ -36,10 +36,20 @@ class AuthService extends ChangeNotifier {
   // (ApiException 10) before Firebase ever sees a credential.
   //
   // Registered for com.taadia.app in project 308482841964:
-  //   8fefea95...  debug keystore
   //   43d76333...  upload keystore (android/app/release-keystore.jks)
-  //   ec6f9bea...  Play App Signing key
+  //   8fefea95...  debug keystore
   //   8b0ae694...  fourth certificate, origin unknown
+  //   ec6f9bea...  previously assumed to be the Play App Signing key; it is
+  //                not. The Play-signed build reports 31:63:d5:dc:8d:58:22:38:
+  //                51:aa:4e:25:aa:b9:06:c1:c6:15:6c:4d at runtime, which is the
+  //                certificate that has to be registered for Play installs to
+  //                sign in. Verified with the BuildInfo report surfaced by the
+  //                login screen's copyable sign-in report.
+  //
+  // The Play App Signing key is whatever certificate Google signs the delivered
+  // APK with, and it is not necessarily the one shown under the upload key.
+  // Never guess it: read it back from a Play-installed build (see
+  // lib/services/build_info.dart) before assuming a fingerprint is registered.
   static const String _webClientId =
       '308482841964-lc4gs73gb1d3671l489n5k9u6dru88eh.apps.googleusercontent.com';
 
