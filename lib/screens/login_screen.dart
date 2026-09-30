@@ -87,6 +87,21 @@ class _LoginScreenState extends State<LoginScreen> {
   /// behind them can, but it was only reachable through a transient snackbar
   /// action that is easy to miss and disappears on its own. This panel keeps
   /// the raw code and detail on screen for as long as the failure stands.
+  /// Self-contained text for a sign-in failure: the internal code plus the raw
+  /// Play services exception, the language the app was running in, the platform
+  /// and the time. Copying this is enough to tell an unregistered signing
+  /// certificate apart from a disabled provider or a dropped network.
+  String _signInReport(String code, String detail) {
+    final buffer = StringBuffer()
+      ..writeln('Taadia sign-in report')
+      ..writeln('code: $code')
+      ..writeln('locale: ${Localizations.localeOf(context).languageCode}')
+      ..writeln('platform: ${Theme.of(context).platform.name}')
+      ..writeln('time: ${DateTime.now().toIso8601String()}')
+      ..write('detail: $detail');
+    return buffer.toString();
+  }
+
   Widget _buildSignInDiagnostics(ColorScheme cs) {
     return Consumer<AuthService>(
       builder: (context, authService, child) {
@@ -95,6 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
         if (code == null || code.isEmpty || detail == null || detail.isEmpty) {
           return const SizedBox.shrink();
         }
+        final l = AppLocalizations.of(context)!;
         return Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Container(
@@ -124,6 +140,30 @@ class _LoginScreenState extends State<LoginScreen> {
                     fontSize: 11,
                     fontFamily: 'monospace',
                     height: 1.3,
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: _signInReport(code, detail)),
+                      );
+                      if (!context.mounted) {
+                        return;
+                      }
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(l.copied)),
+                      );
+                    },
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: Text(l.copy),
+                    style: TextButton.styleFrom(
+                      foregroundColor: cs.onErrorContainer,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
                   ),
                 ),
               ],

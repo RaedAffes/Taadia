@@ -493,12 +493,16 @@ class AuthService extends ChangeNotifier {
   /// Collapses a [PlatformException] into a stable internal error code.
   /// Play Services status codes are surfaced so the real cause is visible.
   static String _mapPlatformException(PlatformException e) {
-    final details = e.details?.toString() ?? '';
-    // Google Play services errors come through as "status=DEVELOPER_ERROR"
-    // or "10"/"12500" style payloads; sniff them before the generic mapping.
+    // google_sign_in_android reports the Play services status code in
+    // `message` ("com.google.android.gms.common.api.j:10", or
+    // "com.google.android.gms.common.api.ApiException: 10") and usually
+    // leaves `details` empty, so both fields are sniffed.
+    final details = '${e.details ?? ''} ${e.message ?? ''}';
     if (details.contains('DEVELOPER_ERROR') ||
         details.contains('12500') ||
-        details.contains('status=10')) {
+        details.contains('status=10') ||
+        details.contains('ApiException: 10') ||
+        details.contains('api.j:10')) {
       return 'sign_in_developer_error';
     }
     if (details.contains('12501') || details.contains('status=4')) {
