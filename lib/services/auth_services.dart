@@ -39,12 +39,11 @@ class AuthService extends ChangeNotifier {
   //   43d76333...  upload keystore (android/app/release-keystore.jks)
   //   8fefea95...  debug keystore
   //   8b0ae694...  fourth certificate, origin unknown
-  //   ec6f9bea...  previously assumed to be the Play App Signing key; it is
-  //                not. The Play-signed build reports 31:63:d5:dc:8d:58:22:38:
-  //                51:aa:4e:25:aa:b9:06:c1:c6:15:6c:4d at runtime, which is the
-  //                certificate that has to be registered for Play installs to
-  //                sign in. Verified with the BuildInfo report surfaced by the
-  //                login screen's copyable sign-in report.
+//   ec6f9bea...  a fourth certificate, NOT the key Play signs with
+//   3163d5dc...  the actual Play App Signing key, read back from the installed
+//                build with the login screen's copyable sign-in report. Missing
+//                this one is what made every Play install fail with
+//                DEVELOPER_ERROR (ApiException 10) while the APK worked.
   //
   // The Play App Signing key is whatever certificate Google signs the delivered
   // APK with, and it is not necessarily the one shown under the upload key.
