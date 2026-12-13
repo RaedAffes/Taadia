@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:ta3dia/services/pexels_background_service.dart';
 
 class TaadiaBackground extends StatelessWidget {
   final Widget child;
   final bool showWatermark;
-  final String? backgroundImage;
 
   const TaadiaBackground({
     super.key,
     required this.child,
     this.showWatermark = true,
-    this.backgroundImage,
   });
 
   @override
@@ -17,21 +16,55 @@ class TaadiaBackground extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final isDark = cs.brightness == Brightness.dark;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      width: double.infinity,
-      height: double.infinity,
-      decoration: BoxDecoration(
-        image: DecorationImage(
-          image: AssetImage(
-            backgroundImage ?? 'assets/images/taadia image.png',
-          ),
-          fit: BoxFit.cover,
-          opacity: isDark ? 0.08 : 0.12,
-        ),
-      ),
-      child: child,
+    return ValueListenableBuilder<String?>(
+      valueListenable: PexelsBackgroundService.instance.imageUrlNotifier,
+      builder: (context, pexelsUrl, _) {
+        if (pexelsUrl != null) {
+          // Same ResizeImage key the service precaches with, so this hits the
+          // image cache instead of re-decoding a full-screen bitmap on every
+          // route push.
+          final provider = ResizeImage(
+            NetworkImage(pexelsUrl),
+            width: PexelsBackgroundService.decodeWidth,
+          );
+          // The boundary wraps the backdrop only, and the child sits beside it
+          // as a sibling instead of inside it. With the scrolling content in
+          // the same boundary, every scroll frame had to re-raster the
+          // full-screen BoxFit.cover photo and the alpha overlay together with
+          // the content; as a separate cached layer the backdrop is rastered
+          // once and the scroll only moves the content layer.
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image(
+                      image: provider,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.low,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => Container(color: cs.surface),
+                    ),
+                    ColoredBox(
+                      color: isDark
+                          ? const Color(0xFF3E3A36).withValues(alpha: 0.75)
+                          : const Color(0xFFF5F0EB).withValues(alpha: 0.80),
+                    ),
+                  ],
+                ),
+              ),
+              child,
+            ],
+          );
+        }
+
+        return ColoredBox(
+          color: isDark ? const Color(0xFF3E3A36) : const Color(0xFFF5F0EB),
+          child: child,
+        );
+      },
     );
   }
 }
@@ -39,15 +72,11 @@ class TaadiaBackground extends StatelessWidget {
 class TaadiaHeader extends StatelessWidget {
   final String? title;
   final String? subtitle;
-  final double imageHeight;
-  final String? imagePath;
 
   const TaadiaHeader({
     super.key,
     this.title,
     this.subtitle,
-    this.imageHeight = 120,
-    this.imagePath,
   });
 
   @override
@@ -57,26 +86,12 @@ class TaadiaHeader extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Image.asset(
-            imagePath ?? 'assets/images/taadia image.png',
-            height: imageHeight,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => Icon(
-              Icons.task_alt,
-              size: imageHeight * 0.6,
-              color: cs.primary,
-            ),
-          ),
-        ),
         if (title != null) ...[
-          const SizedBox(height: 12),
           Text(
             title!,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 28,
+              fontSize: 34,
               fontWeight: FontWeight.bold,
               color: cs.onSurface,
             ),

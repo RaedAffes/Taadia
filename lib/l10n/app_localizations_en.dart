@@ -295,6 +295,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get numberOfQuestions => 'Number of Questions';
 
   @override
+  String get enterNumberOfQuestions => 'Enter number of questions';
+
+  @override
   String get numberOfAhzab => 'Number of Ahzab';
 
   @override
@@ -527,6 +530,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get installApp => 'Install App';
 
   @override
+  String get visitWebsite => 'Visit Our Website';
+
+  @override
   String get authErrorUserNotFound => 'No user found with this email';
 
   @override
@@ -553,6 +559,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authErrorDefault => 'Authentication failed';
+
+  @override
+  String get authErrorSignInFailed =>
+      'Google sign-in failed. The app is not registered with this build\'s signing key in Firebase.';
+
+  @override
+  String get authErrorDeveloperError =>
+      'Google rejected the app signature. Add this build\'s SHA-1 and SHA-256 fingerprint in Firebase → Project settings.';
+
+  @override
+  String get authErrorNetwork =>
+      'Network error. Check your connection and that Google Play Services is up to date.';
+
+  @override
+  String get authErrorSignInRequired =>
+      'Google sign-in could not be completed. Please try again.';
+
+  @override
+  String get authErrorSignInCanceled => 'Google sign-in was cancelled.';
+
+  @override
+  String get authErrorSignInTimeout =>
+      'Google sign-in timed out. Update Google Play Services and try again.';
+
+  @override
+  String get authErrorInvalidCredential =>
+      'Google returned an invalid credential. Please try again.';
+
+  @override
+  String get authErrorApiKeyInvalid =>
+      'The Firebase API key for this build is not valid.';
+
+  @override
+  String get authErrorUnexpected =>
+      'An unexpected error occurred. Please try again.';
 
   @override
   String get formula => 'Formula';
@@ -796,6 +837,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'This email belongs to a deleted account. Please use the original password to reclaim it.';
 
   @override
+  String get rangeAllQuran => 'All Quran';
+
+  @override
   String get rangeQuarter => 'Quarter';
 
   @override
@@ -803,6 +847,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rangeSurahs => 'Surahs';
+
+  @override
+  String get rangeSurahPages => 'Pages from Surah';
 
   @override
   String get rangeSurahAyahRange => 'Verses from Surah';
@@ -820,6 +867,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toAyah => 'To ayah';
 
   @override
+  String get fromPage => 'From page';
+
+  @override
+  String get toPage => 'To page';
+
+  @override
   String get selectSurah => 'Select surah';
 
   @override
@@ -827,6 +880,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addRange => 'Add range';
+
+  @override
+  String get collapseAll => 'Collapse all';
+
+  @override
+  String get expandAll => 'Expand all';
 
   @override
   String get generateQuestions => 'Generate questions';
@@ -882,4 +941,61 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get enterAhzabRange => 'Enter ahzab range';
+
+  @override
+  String get uncheckQuestionFirst => 'You need to uncheck the question first';
+
+  @override
+  String get wtPublicTaadiaBanner =>
+      'Tap here to enter a 4-digit code and join private taadias';
+
+  @override
+  String get wtPrivateNewEval => 'Tap here to create a new evaluation';
+
+  @override
+  String get wtPrivateFormula => 'Tap here to switch between formula types';
+
+  @override
+  String get wtEvalRange =>
+      'Start by selecting the range of verses to evaluate';
+
+  @override
+  String get wtEvalAddRange => 'Add more ranges if needed';
+
+  @override
+  String get wtEvalGenerateSwitch =>
+      'Turn this on to auto-generate questions, or leave off for manual entry';
+
+  @override
+  String get wtEvalQuranPages =>
+      'Open the Quran reader to follow along with verses';
+
+  @override
+  String get wtEvalQuestionAdd => 'Add or remove questions here';
+
+  @override
+  String get wtEvalQuestionCheck =>
+      'Mark a question as complete when you finish it';
+
+  @override
+  String get wtEvalSwipe => 'Swipe left or right to navigate between questions';
+
+  @override
+  String get wtEvalSave => 'Save your evaluation when finished';
+
+  @override
+  String get wtGenQuran =>
+      'Open the Quran to follow the verse you are evaluating';
+
+  @override
+  String get wtGenRegenerate => 'Tap to regenerate a different question';
+
+  @override
+  String get wtGenVerseNav => 'Navigate between verses with these buttons';
+
+  @override
+  String get wtNext => 'Next';
+
+  @override
+  String get wtSkip => 'Skip';
 }

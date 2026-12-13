@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 
-enum QuestionRangeType { hizbRange, surahs, surahAyahRange, quarter }
+enum QuestionRangeType { allQuran, hizbRange, surahs, surahAyahRange, quarter, surahPages }
 
 class QuestionRange {
   final QuestionRangeType type;
@@ -14,6 +14,8 @@ class QuestionRange {
   final int? ayaFrom;
   final int? ayaTo;
   final List<int>? quarterNumbers;
+  final int? pageFrom;
+  final int? pageTo;
 
   QuestionRange({
     required this.type,
@@ -23,10 +25,15 @@ class QuestionRange {
     this.ayaFrom,
     this.ayaTo,
     this.quarterNumbers,
+    this.pageFrom,
+    this.pageTo,
   });
 
   List<Map<String, dynamic>> buildPool(List<Map<String, dynamic>> verses) {
     switch (type) {
+      case QuestionRangeType.allQuran:
+        return List<Map<String, dynamic>>.from(verses);
+
       case QuestionRangeType.hizbRange:
         final hFrom = hizbFrom ?? 1;
         final hTo = hizbTo ?? 60;
@@ -84,6 +91,23 @@ class QuestionRange {
         }
         return result;
       }
+
+      case QuestionRangeType.surahPages: {
+        final nums = surahNumbers;
+        if (nums == null || nums.isEmpty) return [];
+        final suraNo = nums.first;
+        final pFrom = pageFrom;
+        final pTo = pageTo;
+        return verses.where((v) {
+          if ((v['sura_no'] as num).toInt() != suraNo) return false;
+          final rawPage = '${v['page']}';
+          final pageStr = rawPage.contains('-') ? rawPage.split('-')[0] : rawPage;
+          final page = int.tryParse(pageStr) ?? 0;
+          if (pFrom != null && page < pFrom) return false;
+          if (pTo != null && page > pTo) return false;
+          return true;
+        }).toList();
+      }
     }
   }
 }
@@ -93,6 +117,7 @@ class AiService {
   static List<Map<String, dynamic>>? _surahList;
   static Map<int, String>? _surahNameArMap;
   static Map<int, int>? _surahAyaCount;
+  static Map<int, (int start, int end)>? _surahPageRange;
 
   static Future<List<Map<String, dynamic>>> loadVerses() async {
     if (_allVerses != null) return _allVerses!;
@@ -119,6 +144,24 @@ class AiService {
       _surahAyaCount![no] = (_surahAyaCount![no] ?? 0) + 1;
     }
 
+    // Compute page range per surah
+    _surahPageRange = {};
+    for (final v in _allVerses!) {
+      final no = (v['sura_no'] as num).toInt();
+      final rawPage = '${v['page']}';
+      final pageStr = rawPage.contains('-') ? rawPage.split('-')[0] : rawPage;
+      final page = int.tryParse(pageStr) ?? 0;
+      if (page <= 0) continue;
+      final existing = _surahPageRange![no];
+      if (existing == null) {
+        _surahPageRange![no] = (page, page);
+      } else {
+        final start = page < existing.$1 ? page : existing.$1;
+        final end = page > existing.$2 ? page : existing.$2;
+        _surahPageRange![no] = (start, end);
+      }
+    }
+
     // Assign hizb_no per verse: split each juz's verses into two halves
     final juzCount = <int, int>{};
     for (final v in _allVerses!) {
@@ -143,6 +186,32 @@ class AiService {
 
   static int? surahAyaCount(int no) => _surahAyaCount?[no];
 
+  static (int start, int end)? surahPageRange(int no) {
+    _ensurePageRanges();
+    return _surahPageRange?[no];
+  }
+
+  static void _ensurePageRanges() {
+    if (_surahPageRange != null) return;
+    if (_allVerses == null || _allVerses!.isEmpty) return;
+    _surahPageRange = {};
+    for (final v in _allVerses!) {
+      final no = (v['sura_no'] as num).toInt();
+      final rawPage = '${v['page']}';
+      final pageStr = rawPage.contains('-') ? rawPage.split('-')[0] : rawPage;
+      final page = int.tryParse(pageStr) ?? 0;
+      if (page <= 0) continue;
+      final existing = _surahPageRange![no];
+      if (existing == null) {
+        _surahPageRange![no] = (page, page);
+      } else {
+        final start = page < existing.$1 ? page : existing.$1;
+        final end = page > existing.$2 ? page : existing.$2;
+        _surahPageRange![no] = (start, end);
+      }
+    }
+  }
+
   static List<Map<String, dynamic>> get allVerses => _allVerses ?? [];
 
   static String questionText(Map<String, dynamic> verse) {
@@ -155,12 +224,34 @@ class AiService {
   static Future<(List<String>, List<int>)> generateDetailed({
     required List<QuestionRange> ranges,
     required int count,
+    int? nearVerseIndex,
   }) async {
     if (count <= 0 || ranges.isEmpty) return (<String>[], <int>[]);
     final verses = await loadVerses();
+
+    int? nearSura;
+    if (nearVerseIndex != null && nearVerseIndex >= 0 && nearVerseIndex < verses.length) {
+      nearSura = (verses[nearVerseIndex]['sura_no'] as num).toInt();
+    }
+
     final pools = ranges.map((r) {
       final seen = <int>{};
-      final pool = r.buildPool(verses).where((v) => seen.add(v['id'] as int)).toList();
+      var pool = r.buildPool(verses).where((v) {
+        final id = v['id'] as int;
+        if (!seen.add(id)) return false;
+        final sura = (v['sura_no'] as num).toInt();
+        if (sura == 1) return false;
+        final hizb = (v['hizb_no'] as num).toInt();
+        if (hizb == 59 || hizb == 60) return false;
+        return true;
+      }).toList();
+      if (nearSura != null) {
+        final nearPool = pool.where((v) {
+          final sura = (v['sura_no'] as num).toInt();
+          return (sura - nearSura!).abs() <= 1;
+        }).toList();
+        if (nearPool.isNotEmpty) pool = nearPool;
+      }
       pool.sort((a, b) {
         final cmp = (a['sura_no'] as num).compareTo(b['sura_no'] as num);
         if (cmp != 0) return cmp;
@@ -189,7 +280,8 @@ class AiService {
     int remaining = count;
     for (final i in validIndices) {
       final isSurah = ranges[i].type == QuestionRangeType.surahs ||
-          ranges[i].type == QuestionRangeType.surahAyahRange;
+          ranges[i].type == QuestionRangeType.surahAyahRange ||
+          ranges[i].type == QuestionRangeType.surahPages;
       if (isSurah && remaining > 0) {
         counts[i] = 1;
         remaining--;
@@ -198,7 +290,8 @@ class AiService {
     if (remaining > 0) {
       final nonSurah = validIndices.where((i) =>
           ranges[i].type != QuestionRangeType.surahs &&
-          ranges[i].type != QuestionRangeType.surahAyahRange).toList();
+          ranges[i].type != QuestionRangeType.surahAyahRange &&
+          ranges[i].type != QuestionRangeType.surahPages).toList();
       if (nonSurah.isNotEmpty) {
         final perNonSurah = remaining ~/ nonSurah.length;
         int extra = remaining % nonSurah.length;
@@ -218,6 +311,7 @@ class AiService {
     );
     final surahCounts = <int, int>{};
     final surahAyahs = <int, List<int>>{};
+    const rob3SurahRanges = [(1, 6), (7, 18), (19, 35), (36, 114)];
     for (final i in validIndices) {
       var pool = pools[i];
       final n = counts[i] ?? 0;
@@ -226,45 +320,109 @@ class AiService {
       final isQ4 = hasQuarter4 &&
           ranges[i].type == QuestionRangeType.quarter &&
           ranges[i].quarterNumbers?.contains(4) == true;
+      final isQuarter = ranges[i].type == QuestionRangeType.quarter;
 
       pool = pool.where((v) {
         final sura = (v['sura_no'] as num).toInt();
         if (sura == 1) return false;
-        final aya = (v['aya_no'] as num).toInt();
-        final juz = (v['jozz'] as num).toInt();
-        final totalAya = surahAyaCount(sura) ?? 0;
-        final skipCount = (totalAya * 0.1).ceil().clamp(1, 5);
-        if (juz < 29 && aya <= skipCount) return false;
-        if (aya > totalAya - skipCount) return false;
+        final hizb = (v['hizb_no'] as num).toInt();
+        if (hizb == 59 || hizb == 60) return false;
+        if (!isQuarter) {
+          final aya = (v['aya_no'] as num).toInt();
+          final juz = (v['jozz'] as num).toInt();
+          final totalAya = surahAyaCount(sura) ?? 0;
+          final skipCount = (totalAya * 0.1).ceil().clamp(1, 5);
+          if (juz < 29 && aya <= skipCount) return false;
+          if (aya > totalAya - skipCount) return false;
+        }
         return true;
       }).toList();
 
       if (pool.isEmpty) continue;
-      final hasEarlySurahs = pool.any((v) => (v['sura_no'] as num).toInt() < 78);
-      if (hasEarlySurahs) {
-        pool.removeWhere((v) => (v['sura_no'] as num).toInt() >= 78);
+      if (!isQuarter) {
+        final hasEarlySurahs = pool.any((v) => (v['sura_no'] as num).toInt() < 78);
+        if (hasEarlySurahs) {
+          pool.removeWhere((v) => (v['sura_no'] as num).toInt() >= 78);
+        }
       }
       if (pool.isEmpty) continue;
 
-      if (ranges[i].type == QuestionRangeType.quarter &&
-          (ranges[i].quarterNumbers?.length ?? 0) > 1) {
-        final qNums = ranges[i].quarterNumbers!;
-        const surahRanges = [(1, 6), (7, 18), (19, 35), (36, 114)];
-        final perQ = n ~/ qNums.length;
-        int r = n % qNums.length;
-        for (final qn in qNums) {
-          final idx = qn.clamp(1, 4) - 1;
-          final sFrom = surahRanges[idx].$1;
-          final sTo = surahRanges[idx].$2;
-          final needed = perQ + (r > 0 ? 1 : 0);
-          if (r > 0) r--;
+      if (isQuarter) {
+        final qNums = ranges[i].quarterNumbers ?? [];
+        if (qNums.length > 1) {
+          final perQ = n ~/ qNums.length;
+          int r = n % qNums.length;
+          for (final qn in qNums) {
+            final idx = qn.clamp(1, 4) - 1;
+            final sFrom = rob3SurahRanges[idx].$1;
+            final sTo = rob3SurahRanges[idx].$2;
+            final needed = perQ + (r > 0 ? 1 : 0);
+            if (r > 0) r--;
+            if (needed <= 0) continue;
+            final qPool = pool.where((v) {
+              final sura = (v['sura_no'] as num).toInt();
+              return sura >= sFrom && sura <= sTo;
+            }).toList();
+            if (qPool.isEmpty) continue;
+            selected.addAll(_pickFromPool(qPool, needed, isQ4, rng,
+                surahCounts: surahCounts,
+                surahAyahs: surahAyahs));
+          }
+        } else {
+          final perSub = n ~/ 4;
+          int extra = n % 4;
+          for (final (sFrom, sTo) in rob3SurahRanges) {
+            final needed = perSub + (extra > 0 ? 1 : 0);
+            if (extra > 0) extra--;
+            if (needed <= 0) continue;
+            final subPool = pool.where((v) {
+              final sura = (v['sura_no'] as num).toInt();
+              return sura >= sFrom && sura <= sTo;
+            }).toList();
+            if (subPool.isEmpty) continue;
+            selected.addAll(_pickFromPool(subPool, needed, isQ4, rng,
+                surahCounts: surahCounts,
+                surahAyahs: surahAyahs));
+          }
+          if (selected.isEmpty) {
+            selected.addAll(_pickFromPool(pool, n, isQ4, rng,
+                surahCounts: surahCounts,
+                surahAyahs: surahAyahs));
+          }
+        }
+      } else if (ranges[i].type == QuestionRangeType.allQuran ||
+          ranges[i].type == QuestionRangeType.hizbRange) {
+        final List<(int, int)> subRanges;
+        if (ranges[i].type == QuestionRangeType.allQuran) {
+          subRanges = rob3SurahRanges;
+        } else {
+          final hFrom = ranges[i].hizbFrom ?? 1;
+          final hTo = ranges[i].hizbTo ?? 60;
+          final totalHizbs = hTo - hFrom + 1;
+          final chunkSize = (totalHizbs / 4).ceil().clamp(1, totalHizbs);
+          subRanges = [];
+          for (int h = hFrom; h <= hTo; h += chunkSize) {
+            final end = (h + chunkSize - 1).clamp(h, hTo);
+            subRanges.add((h, end));
+          }
+        }
+        final perSub = n ~/ subRanges.length;
+        int extra = n % subRanges.length;
+        for (final (sFrom, sTo) in subRanges) {
+          final needed = perSub + (extra > 0 ? 1 : 0);
+          if (extra > 0) extra--;
           if (needed <= 0) continue;
-          final qPool = pool.where((v) {
+          final subPool = pool.where((v) {
             final sura = (v['sura_no'] as num).toInt();
-            return sura >= sFrom && sura <= sTo;
+            if (ranges[i].type == QuestionRangeType.allQuran) {
+              return sura >= sFrom && sura <= sTo;
+            } else {
+              final hizb = (v['hizb_no'] as num).toInt();
+              return hizb >= sFrom && hizb <= sTo;
+            }
           }).toList();
-          if (qPool.isEmpty) continue;
-          selected.addAll(_pickFromPool(qPool, needed, isQ4, rng,
+          if (subPool.isEmpty) continue;
+          selected.addAll(_pickFromPool(subPool, needed, isQ4, rng,
               surahCounts: surahCounts,
               surahAyahs: surahAyahs));
         }
@@ -312,7 +470,15 @@ class AiService {
     // Build a sorted, deduplicated pool per range
     final pools = ranges.map((r) {
       final seen = <int>{};
-      final pool = r.buildPool(verses).where((v) => seen.add(v['id'] as int)).toList();
+      final pool = r.buildPool(verses).where((v) {
+        final id = v['id'] as int;
+        if (!seen.add(id)) return false;
+        final sura = (v['sura_no'] as num).toInt();
+        if (sura == 1) return false;
+        final hizb = (v['hizb_no'] as num).toInt();
+        if (hizb == 59 || hizb == 60) return false;
+        return true;
+      }).toList();
       pool.sort((a, b) {
         final cmp = (a['sura_no'] as num).compareTo(b['sura_no'] as num);
         if (cmp != 0) return cmp;
@@ -343,7 +509,8 @@ class AiService {
     int remaining = count;
     for (final i in validIndices) {
       final isSurah = ranges[i].type == QuestionRangeType.surahs ||
-          ranges[i].type == QuestionRangeType.surahAyahRange;
+          ranges[i].type == QuestionRangeType.surahAyahRange ||
+          ranges[i].type == QuestionRangeType.surahPages;
       if (isSurah && remaining > 0) {
         counts[i] = 1;
         remaining--;
@@ -352,7 +519,8 @@ class AiService {
     if (remaining > 0) {
       final nonSurah = validIndices.where((i) =>
           ranges[i].type != QuestionRangeType.surahs &&
-          ranges[i].type != QuestionRangeType.surahAyahRange).toList();
+          ranges[i].type != QuestionRangeType.surahAyahRange &&
+          ranges[i].type != QuestionRangeType.surahPages).toList();
       if (nonSurah.isNotEmpty) {
         final perNonSurah = remaining ~/ nonSurah.length;
         int extra = remaining % nonSurah.length;
@@ -374,6 +542,7 @@ class AiService {
 
     final surahCounts = <int, int>{};
     final surahAyahs = <int, List<int>>{};
+    const rob3SurahRanges2 = [(1, 6), (7, 18), (19, 35), (36, 114)];
 
     for (final i in validIndices) {
       var pool = pools[i];
@@ -383,46 +552,109 @@ class AiService {
       final isQ4 = hasQuarter4 &&
           ranges[i].type == QuestionRangeType.quarter &&
           ranges[i].quarterNumbers?.contains(4) == true;
+      final isQuarter = ranges[i].type == QuestionRangeType.quarter;
 
       pool = pool.where((v) {
         final sura = (v['sura_no'] as num).toInt();
         if (sura == 1) return false;
-        final aya = (v['aya_no'] as num).toInt();
-        final juz = (v['jozz'] as num).toInt();
-        final totalAya = surahAyaCount(sura) ?? 0;
-        final skipCount = (totalAya * 0.1).ceil().clamp(1, 5);
-        if (juz < 29 && aya <= skipCount) return false;
-        if (aya > totalAya - skipCount) return false;
+        final hizb = (v['hizb_no'] as num).toInt();
+        if (hizb == 59 || hizb == 60) return false;
+        if (!isQuarter) {
+          final aya = (v['aya_no'] as num).toInt();
+          final juz = (v['jozz'] as num).toInt();
+          final totalAya = surahAyaCount(sura) ?? 0;
+          final skipCount = (totalAya * 0.1).ceil().clamp(1, 5);
+          if (juz < 29 && aya <= skipCount) return false;
+          if (aya > totalAya - skipCount) return false;
+        }
         return true;
       }).toList();
 
       if (pool.isEmpty) continue;
-
-      final hasEarlySurahs = pool.any((v) => (v['sura_no'] as num).toInt() < 78);
-      if (hasEarlySurahs) {
-        pool.removeWhere((v) => (v['sura_no'] as num).toInt() >= 78);
+      if (!isQuarter) {
+        final hasEarlySurahs = pool.any((v) => (v['sura_no'] as num).toInt() < 78);
+        if (hasEarlySurahs) {
+          pool.removeWhere((v) => (v['sura_no'] as num).toInt() >= 78);
+        }
       }
       if (pool.isEmpty) continue;
 
-      if (ranges[i].type == QuestionRangeType.quarter &&
-          (ranges[i].quarterNumbers?.length ?? 0) > 1) {
-        final qNums = ranges[i].quarterNumbers!;
-        const surahRanges = [(1, 6), (7, 18), (19, 35), (36, 114)];
-        final perQ = n ~/ qNums.length;
-        int r = n % qNums.length;
-        for (final qn in qNums) {
-          final idx = qn.clamp(1, 4) - 1;
-          final sFrom = surahRanges[idx].$1;
-          final sTo = surahRanges[idx].$2;
-          final needed = perQ + (r > 0 ? 1 : 0);
-          if (r > 0) r--;
+      if (isQuarter) {
+        final qNums = ranges[i].quarterNumbers ?? [];
+        if (qNums.length > 1) {
+          final perQ = n ~/ qNums.length;
+          int r = n % qNums.length;
+          for (final qn in qNums) {
+            final idx = qn.clamp(1, 4) - 1;
+            final sFrom = rob3SurahRanges2[idx].$1;
+            final sTo = rob3SurahRanges2[idx].$2;
+            final needed = perQ + (r > 0 ? 1 : 0);
+            if (r > 0) r--;
+            if (needed <= 0) continue;
+            final qPool = pool.where((v) {
+              final sura = (v['sura_no'] as num).toInt();
+              return sura >= sFrom && sura <= sTo;
+            }).toList();
+            if (qPool.isEmpty) continue;
+            selected.addAll(_pickFromPool(qPool, needed, isQ4, rng,
+                surahCounts: surahCounts,
+                surahAyahs: surahAyahs));
+          }
+        } else {
+          final perSub = n ~/ 4;
+          int extra = n % 4;
+          for (final (sFrom, sTo) in rob3SurahRanges2) {
+            final needed = perSub + (extra > 0 ? 1 : 0);
+            if (extra > 0) extra--;
+            if (needed <= 0) continue;
+            final subPool = pool.where((v) {
+              final sura = (v['sura_no'] as num).toInt();
+              return sura >= sFrom && sura <= sTo;
+            }).toList();
+            if (subPool.isEmpty) continue;
+            selected.addAll(_pickFromPool(subPool, needed, isQ4, rng,
+                surahCounts: surahCounts,
+                surahAyahs: surahAyahs));
+          }
+          if (selected.isEmpty) {
+            selected.addAll(_pickFromPool(pool, n, isQ4, rng,
+                surahCounts: surahCounts,
+                surahAyahs: surahAyahs));
+          }
+        }
+      } else if (ranges[i].type == QuestionRangeType.allQuran ||
+          ranges[i].type == QuestionRangeType.hizbRange) {
+        final List<(int, int)> subRanges;
+        if (ranges[i].type == QuestionRangeType.allQuran) {
+          subRanges = rob3SurahRanges2;
+        } else {
+          final hFrom = ranges[i].hizbFrom ?? 1;
+          final hTo = ranges[i].hizbTo ?? 60;
+          final totalHizbs = hTo - hFrom + 1;
+          final chunkSize = (totalHizbs / 4).ceil().clamp(1, totalHizbs);
+          subRanges = [];
+          for (int h = hFrom; h <= hTo; h += chunkSize) {
+            final end = (h + chunkSize - 1).clamp(h, hTo);
+            subRanges.add((h, end));
+          }
+        }
+        final perSub = n ~/ subRanges.length;
+        int extra = n % subRanges.length;
+        for (final (sFrom, sTo) in subRanges) {
+          final needed = perSub + (extra > 0 ? 1 : 0);
+          if (extra > 0) extra--;
           if (needed <= 0) continue;
-          final qPool = pool.where((v) {
-            final sura = (v['sura_no'] as num).toInt();
-            return sura >= sFrom && sura <= sTo;
+          final subPool = pool.where((v) {
+            if (ranges[i].type == QuestionRangeType.allQuran) {
+              final sura = (v['sura_no'] as num).toInt();
+              return sura >= sFrom && sura <= sTo;
+            } else {
+              final hizb = (v['hizb_no'] as num).toInt();
+              return hizb >= sFrom && hizb <= sTo;
+            }
           }).toList();
-          if (qPool.isEmpty) continue;
-          selected.addAll(_pickFromPool(qPool, needed, isQ4, rng,
+          if (subPool.isEmpty) continue;
+          selected.addAll(_pickFromPool(subPool, needed, isQ4, rng,
               surahCounts: surahCounts,
               surahAyahs: surahAyahs));
         }
@@ -475,22 +707,28 @@ class AiService {
     for (final v in pool) {
       bySurah.putIfAbsent((v['sura_no'] as num).toInt(), () => []).add(v);
     }
-    final surahGroups = bySurah.entries.map((e) => e.value).toList();
-      final actualN = n > surahGroups.length ? surahGroups.length : n;
-      final offset = rng.nextDouble();
-      final step = 1.0 / actualN;
-      for (int si = 0; si < actualN; si++) {
-        final x = (offset + si * step) % 1.0;
-        final mapped = _rangePosition(x);
-        int idx = (mapped * (surahGroups.length - 1))
-            .round()
-            .clamp(0, surahGroups.length - 1);
-        final verse = _pickVerse(
-            surahGroups[idx], isQ4, rng,
-            surahAyahs: sAyahs);
-        _trackVerse(verse, sCounts, sAyahs);
-        selected.add(verse);
-      }
+
+    // Max 1 question per surah; only allow 2nd if surah has >100 verses
+    bySurah.removeWhere((sura, verses) {
+      final count = sCounts[sura] ?? 0;
+      final totalAya = surahAyaCount(sura) ?? 0;
+      final limit = totalAya > 100 ? 2 : 1;
+      return count >= limit;
+    });
+
+    final surahKeys = bySurah.keys.toList();
+    if (surahKeys.isEmpty) return selected;
+    // Shuffle so picks are spread across different surahs
+    surahKeys.shuffle(rng);
+    final actualN = n > surahKeys.length ? surahKeys.length : n;
+    for (int si = 0; si < actualN; si++) {
+      final sura = surahKeys[si];
+      final verse = _pickVerse(
+          bySurah[sura]!, isQ4, rng,
+          surahAyahs: sAyahs);
+      _trackVerse(verse, sCounts, sAyahs);
+      selected.add(verse);
+    }
     return selected;
   }
 
@@ -499,16 +737,6 @@ class AiService {
     final sura = (verse['sura_no'] as num).toInt();
     counts[sura] = (counts[sura] ?? 0) + 1;
     ayahs.putIfAbsent(sura, () => []).add((verse['aya_no'] as num).toInt());
-  }
-
-  /// Maps a question-index fraction [0..1] to a range-position fraction [0..1].
-  ///  - Beginning (first 10% of questions) → first 5% of the range
-  ///  - Middle   (10–50% of questions)     →  5–40% of the range
-  ///  - Final    (50–100% of questions)    → 40–100% of the range
-  static double _rangePosition(double frac) {
-    if (frac < 0.1) return 0.5 * frac;
-    if (frac < 0.5) return 0.05 + 0.875 * (frac - 0.1);
-    return 0.4 + 1.2 * (frac - 0.5);
   }
 
   static Map<String, dynamic> _pickVerse(
@@ -521,7 +749,9 @@ class AiService {
         final aya = (v['aya_no'] as num).toInt();
         final existing = surahAyahs[sura];
         if (existing == null || existing.isEmpty) return true;
-        return existing.every((e) => (aya - e).abs() >= 50);
+        final totalAya = surahAyaCount(sura) ?? 100;
+        final gap = (totalAya * 0.4).ceil().clamp(2, totalAya);
+        return existing.every((e) => (aya - e).abs() >= gap);
       }).toList();
       if (candidates.isEmpty) candidates = verses;
     }

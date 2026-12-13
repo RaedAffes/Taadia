@@ -45,13 +45,16 @@ class FeedbackService extends ChangeNotifier {
     _sub = _firestore
         .collection('feedback')
         .orderBy('createdAt', descending: true)
-        .snapshots()
+        .snapshots(includeMetadataChanges: true)
         .listen(
           (snap) {
-            _items = snap.docs
-                .map((d) => FeedbackItem.fromFirestore(d.id, d.data()))
-                .toList();
-            _mergePendingLocalFeedback();
+            if (!_connectivityService.isOnline && snap.metadata.isFromCache) return;
+            try {
+              _items = snap.docs
+                  .map((d) => FeedbackItem.fromFirestore(d.id, d.data()))
+                  .toList();
+              _mergePendingLocalFeedback();
+            } catch (_) {}
             _loading = false;
             notifyListeners();
           },
@@ -86,13 +89,16 @@ class FeedbackService extends ChangeNotifier {
         .collection('feedback')
         .where('userId', isEqualTo: userId)
         .orderBy('createdAt', descending: true)
-        .snapshots()
+        .snapshots(includeMetadataChanges: true)
         .listen(
           (snap) {
-            _myItems = snap.docs
-                .map((d) => FeedbackItem.fromFirestore(d.id, d.data()))
-                .toList();
-            _mergePendingLocalFeedback();
+            if (!_connectivityService.isOnline && snap.metadata.isFromCache) return;
+            try {
+              _myItems = snap.docs
+                  .map((d) => FeedbackItem.fromFirestore(d.id, d.data()))
+                  .toList();
+              _mergePendingLocalFeedback();
+            } catch (_) {}
             _myLoading = false;
             notifyListeners();
           },
@@ -112,7 +118,7 @@ class FeedbackService extends ChangeNotifier {
       'userId': userId,
       'userName': userName,
       'message': message,
-      'createdAt': DateTime.now().toIso8601String(),
+      'createdAt': FieldValue.serverTimestamp(),
     };
 
     final localId = 'offline_fb_${DateTime.now().millisecondsSinceEpoch}';
@@ -149,7 +155,7 @@ class FeedbackService extends ChangeNotifier {
         .doc(feedbackId)
         .collection('replies')
         .orderBy('createdAt', descending: false)
-        .snapshots()
+        .snapshots(includeMetadataChanges: true)
         .map(
           (snap) => snap.docs
               .map((d) => FeedbackReply.fromFirestore(d.id, d.data()))
@@ -169,7 +175,7 @@ class FeedbackService extends ChangeNotifier {
       'senderId': senderId,
       'senderName': senderName,
       'isAdmin': isAdmin,
-      'createdAt': DateTime.now().toIso8601String(),
+      'createdAt': FieldValue.serverTimestamp(),
     };
 
     if (_connectivityService.isOffline) {

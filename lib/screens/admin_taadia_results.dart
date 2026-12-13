@@ -9,7 +9,10 @@ import 'package:ta3dia/models/formula_config.dart';
 import 'package:ta3dia/services/evaluation_service.dart';
 import 'package:ta3dia/services/taadia_service.dart';
 import 'package:ta3dia/services/pdf_service.dart';
+import 'package:ta3dia/services/csv_service.dart';
+import 'package:ta3dia/services/string_utils.dart';
 import 'package:ta3dia/screens/admin_evaluation_detail.dart';
+import 'package:ta3dia/widgets/download_choice_dialog.dart';
 import 'package:ta3dia/screens/user_evaluate.dart';
 import 'package:ta3dia/widgets/app_scaffold.dart';
 
@@ -25,6 +28,7 @@ class AdminTaadiaResults extends StatefulWidget {
 class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
   String _searchQuery = '';
   final _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   final Set<String> _categoryFilter = {};
   final Map<String, String> _classificationFilters = {};
   List<String> get _taadiaCategories => widget.taadia.categories ?? [];
@@ -53,6 +57,7 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -70,9 +75,9 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
   List<Evaluation> _filter(List<Evaluation> list) {
     var result = list;
     if (_searchQuery.isNotEmpty) {
-      final q = _searchQuery.toLowerCase();
+      final q = normalizeArabic(_searchQuery.toLowerCase());
       result = result
-          .where((e) => e.studentName.toLowerCase().contains(q))
+          .where((e) => normalizeArabic(e.studentName.toLowerCase()).contains(q))
           .toList();
     }
     if (_categoryFilter.isNotEmpty) {
@@ -93,6 +98,16 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
     final sorted = List<Evaluation>.from(list)
       ..sort((a, b) => _calcResult(b).compareTo(_calcResult(a)));
     return sorted;
+  }
+
+  int _getRank(List<Evaluation> sorted, int index) {
+    int rank = 1;
+    for (var i = 0; i < index; i++) {
+      if (_calcResult(sorted[i]) > _calcResult(sorted[index])) {
+        rank++;
+      }
+    }
+    return rank;
   }
 
   Future<void> _showFormulaDialog() async {
@@ -120,7 +135,7 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
             _formulaOption(
               ctx,
               'mahalia',
-              'محلية (Mahalia)',
+              'محلية',
               Icons.location_city,
               cs.primary,
               _currentFormula,
@@ -129,7 +144,7 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
             _formulaOption(
               ctx,
               'jihawiya',
-              'جهوية (Jihawiya)',
+              'جهوية',
               Icons.public,
               cs.secondary,
               _currentFormula,
@@ -235,7 +250,12 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
                 classifications: widget.taadia.classifications,
               ),
             ),
-          );
+          ).then((_) {
+            if (mounted) {
+              Provider.of<EvaluationService>(context, listen: false)
+                  .loadEvaluations(widget.taadia.id);
+            }
+          });
         },
         child: Icon(Icons.add),
         tooltip: l.evaluate,
@@ -324,6 +344,7 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
                       onRefresh: () =>
                           evalService.loadEvaluations(widget.taadia.id),
                       child: CustomScrollView(
+                        controller: _scrollController,
                         slivers: [
                           SliverToBoxAdapter(
                             child: Padding(
@@ -356,10 +377,14 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
                                       ),
                                       isDense: true,
                                     ),
-                                    onChanged: (v) =>
-                                        setState(() => _searchQuery = v),
+                                    onChanged: (v) {
+                                      setState(() => _searchQuery = v);
+                                      if (_scrollController.hasClients) {
+                                        _scrollController.animateTo(0, duration: Duration(milliseconds: 200), curve: Curves.easeOut);
+                                      }
+                                    },
                                   ),
-                                  if (widget.taadia.accessCode.isNotEmpty)
+                                  if (_searchQuery.isEmpty && widget.taadia.accessCode.isNotEmpty)
                                     Padding(
                                       padding: EdgeInsets.only(top: 12),
                                       child: Container(
@@ -395,7 +420,7 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
                                             InkWell(
                                               borderRadius: BorderRadius.circular(8),
                                               onTap: () {
-                                                final cb = Clipboard.setData(ClipboardData(text: widget.taadia.accessCode));
+                                                Clipboard.setData(ClipboardData(text: widget.taadia.accessCode));
                                                 ScaffoldMessenger.of(context).showSnackBar(
                                                   SnackBar(content: Text(l.copied), duration: Duration(seconds: 1)),
                                                 );
@@ -409,315 +434,244 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
                                         ),
                                       ),
                                     ),
-                                  Center(
-                                    child: Container(
-                                      width: double.infinity,
+if (_searchQuery.isEmpty)
+                                    Center(
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding: EdgeInsets.all(16),
+                                        decoration: BoxDecoration(
+                                          color: cs.tertiaryContainer.withValues(alpha: 0.15),
+                                          borderRadius: BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color: cs.tertiary.withValues(alpha: 0.25),
+                                          ),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(Icons.functions, size: 16, color: cs.tertiary),
+                                                SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    _formulaLabel(_currentFormula, l),
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                      fontSize: 15,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: cs.onTertiaryContainer,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            SizedBox(height: 12),
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: ElevatedButton.icon(
+                                                    icon: Icon(Icons.functions, size: 18),
+                                                    label: Text(l.formula, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: cs.secondaryContainer,
+                                                      foregroundColor: cs.onSecondaryContainer,
+                                                      padding: EdgeInsets.symmetric(vertical: 14),
+                                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                                    ),
+                                                    onPressed: _showFormulaDialog,
+                                                  ),
+                                                ),
+                                                SizedBox(width: 10),
+                                                Expanded(
+                                                  child: ElevatedButton.icon(
+                                                    icon: Icon(
+                                                      _showClassement ? Icons.visibility_off : Icons.leaderboard,
+                                                      size: 18,
+                                                    ),
+                                                    label: Text(
+                                                      _showClassement ? l.hideClassement : l.showClassement,
+                                                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                                                    ),
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: _showClassement ? cs.tertiary : cs.primary,
+                                                      foregroundColor: _showClassement ? cs.onTertiary : cs.onPrimary,
+                                                      padding: EdgeInsets.symmetric(vertical: 14),
+                                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                                    ),
+                                                    onPressed: () => setState(() => _showClassement = !_showClassement),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            SizedBox(height: 8),
+                                            Text(
+                                              '${l.students} : ${filtered.length}',
+                                              style: TextStyle(
+                                                color: cs.onSurfaceVariant,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  if (_searchQuery.isEmpty && _taadiaClassifications.isNotEmpty) ...[
+                                    SizedBox(height: 10),
+                                    Container(
                                       padding: EdgeInsets.all(16),
                                       decoration: BoxDecoration(
-                                        color: cs.tertiaryContainer.withValues(
-                                          alpha: 0.15,
-                                        ),
+                                        color: cs.surfaceContainerHighest,
                                         borderRadius: BorderRadius.circular(16),
                                         border: Border.all(
-                                          color: cs.tertiary.withValues(
-                                            alpha: 0.25,
-                                          ),
+                                          color: cs.outlineVariant.withValues(alpha: 0.3),
                                         ),
                                       ),
                                       child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
                                             children: [
-                                              Icon(
-                                                Icons.functions,
-                                                size: 16,
-                                                color: cs.tertiary,
-                                              ),
+                                              Icon(Icons.filter_alt, size: 18, color: cs.primary),
                                               SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  _formulaLabel(
-                                                    _currentFormula,
-                                                    l,
-                                                  ),
-                                                  textAlign: TextAlign.center,
-                                                  style: TextStyle(
-                                                    fontSize: 15,
-                                                    fontWeight: FontWeight.bold,
-                                                    color:
-                                                        cs.onTertiaryContainer,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          SizedBox(height: 12),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: ElevatedButton.icon(
-                                                  icon: Icon(
-                                                    Icons.functions,
-                                                    size: 18,
-                                                  ),
-                                                  label: Text(
-                                                    l.formula,
-                                                    style: TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                  style: ElevatedButton.styleFrom(
-                                                    backgroundColor:
-                                                        cs.secondaryContainer,
-                                                    foregroundColor:
-                                                        cs.onSecondaryContainer,
-                                                    padding:
-                                                        EdgeInsets.symmetric(
-                                                          vertical: 14,
-                                                        ),
-                                                    shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            12,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  onPressed: _showFormulaDialog,
-                                                ),
-                                              ),
-                                              SizedBox(width: 10),
-                                              Expanded(
-                                                child: ElevatedButton.icon(
-                                                  icon: Icon(
-                                                    _showClassement
-                                                        ? Icons.visibility_off
-                                                        : Icons.leaderboard,
-                                                    size: 18,
-                                                  ),
-                                                  label: Text(
-                                                    _showClassement
-                                                        ? l.hideClassement
-                                                        : l.showClassement,
-                                                    style: TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                  style: ElevatedButton.styleFrom(
-                                                    backgroundColor:
-                                                        _showClassement
-                                                        ? cs.tertiary
-                                                        : cs.primary,
-                                                    foregroundColor:
-                                                        _showClassement
-                                                        ? cs.onTertiary
-                                                        : cs.onPrimary,
-                                                    padding:
-                                                        EdgeInsets.symmetric(
-                                                          vertical: 14,
-                                                        ),
-                                                    shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            12,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  onPressed: () => setState(
-                                                    () => _showClassement =
-                                                        !_showClassement,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          SizedBox(height: 8),
-                                          Text(
-                                            '${filtered.length} ${l.students}',
-                                            style: TextStyle(
-                                              color: cs.onSurfaceVariant,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(height: 10),
-                                  Container(
-                                    padding: EdgeInsets.all(16),
-                                    decoration: BoxDecoration(
-                                      color: cs.surfaceContainerHighest,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: cs.outlineVariant.withValues(
-                                          alpha: 0.3,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              Icons.filter_alt,
-                                              size: 18,
-                                              color: cs.primary,
-                                            ),
-                                            SizedBox(width: 8),
-                                            Text(
-                                              l.filterBy,
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w700,
-                                                color: cs.onSurface,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        if (_taadiaCategories.isNotEmpty) ...[
-                                          SizedBox(height: 14),
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                Icons.category_outlined,
-                                                size: 16,
-                                                color: cs.onSurfaceVariant,
-                                              ),
-                                              SizedBox(width: 6),
                                               Text(
-                                                l.selectCategory,
+                                                l.filterBy,
                                                 style: TextStyle(
-                                                  fontSize: 13,
-                                                  color: cs.onSurfaceVariant,
-                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: cs.onSurface,
                                                 ),
                                               ),
                                             ],
                                           ),
-                                          SizedBox(height: 8),
-                                          Wrap(
-                                            spacing: 8,
-                                            runSpacing: 8,
-                                            children: [
-                                              ..._taadiaCategories.map((cat) {
-                                                final selected = _categoryFilter.contains(cat);
-                                                return FilterChip(
-                                                  label: Text(cat, style: TextStyle(fontSize: 12)),
-                                                  selected: selected,
-                                                  selectedColor: cs.secondary.withValues(alpha: 0.2),
-                                                  checkmarkColor: cs.secondary,
-                                                  onSelected: (val) {
-                                                    setState(() {
-                                                      if (val) {
-                                                        _categoryFilter.add(cat);
-                                                      } else {
-                                                        _categoryFilter.remove(cat);
-                                                      }
-                                                    });
-                                                  },
-                                                );
-                                              }),
-                                        ],
-                                      ),
-                                    ],
-                                  if (_taadiaClassifications.isNotEmpty) ...[
-                                        SizedBox(height: 14),
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              Icons.star_outline,
-                                              size: 16,
-                                              color: cs.onSurfaceVariant,
+                                          if (_taadiaCategories.isNotEmpty) ...[
+                                            SizedBox(height: 14),
+                                            Row(
+                                              children: [
+                                                Icon(Icons.category_outlined, size: 16, color: cs.onSurfaceVariant),
+                                                SizedBox(width: 6),
+                                                Text(
+                                                  l.selectCategory,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color: cs.onSurfaceVariant,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
                                             ),
-                                            SizedBox(width: 6),
-                                            Text(
-                                              isRtl ? 'التصنيف' : 'Classification',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: cs.onSurfaceVariant,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                            SizedBox(height: 8),
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 8,
+                                              children: [
+                                                ..._taadiaCategories.map((cat) {
+                                                  final selected = _categoryFilter.contains(cat);
+                                                  return FilterChip(
+                                                    label: Text(cat, style: TextStyle(fontSize: 12)),
+                                                    selected: selected,
+                                                    selectedColor: cs.secondary.withValues(alpha: 0.2),
+                                                    checkmarkColor: cs.secondary,
+                                                    onSelected: (val) {
+                                                      setState(() {
+                                                        if (val) {
+                                                          _categoryFilter.add(cat);
+                                                        } else {
+                                                          _categoryFilter.remove(cat);
+                                                        }
+                                                      });
+                                                    },
+                                                  );
+                                                }),
+                                              ],
                                             ),
                                           ],
-                                        ),
-                                        SizedBox(height: 8),
-                                        if (_taadiaClassifications.isNotEmpty)
-                                          Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: _taadiaClassifications.map((cfg) {
-                                              final current = _classificationFilters[cfg.name];
-                                              return Padding(
-                                                padding: EdgeInsets.only(bottom: 6),
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      '${cfg.name}: ',
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        fontWeight: FontWeight.w600,
-                                                        color: cs.onSurfaceVariant,
-                                                      ),
-                                                    ),
-                                                    SizedBox(height: 4),
-                                                    Wrap(
-                                                      spacing: 4,
-                                                      runSpacing: 4,
-                                                      children: [
-                                                        ChoiceChip(
-                                                          label: Text(l.all, style: TextStyle(fontSize: 12)),
-                                                          selected: current == null,
-                                                          onSelected: (_) {
-                                                            setState(() {
-                                                              _classificationFilters.remove(cfg.name);
-                                                            });
-                                                          },
-                                                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                          visualDensity: VisualDensity.compact,
+                                          if (_taadiaClassifications.isNotEmpty) ...[
+                                            SizedBox(height: 14),
+                                            Row(
+                                              children: [
+                                                Icon(Icons.star_outline, size: 16, color: cs.onSurfaceVariant),
+                                                SizedBox(width: 6),
+                                                Text(
+                                                  isRtl ? 'التصنيف' : 'Classification',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color: cs.onSurfaceVariant,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            SizedBox(height: 8),
+                                            Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: _taadiaClassifications.map((cfg) {
+                                                final current = _classificationFilters[cfg.name];
+                                                return Padding(
+                                                  padding: EdgeInsets.only(bottom: 6),
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        '${cfg.name}: ',
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight: FontWeight.w600,
+                                                          color: cs.onSurfaceVariant,
                                                         ),
-                                                        ...cfg.options.map((opt) {
-                                                          return ChoiceChip(
-                                                            label: Text(opt, style: TextStyle(fontSize: 12)),
-                                                            selected: current == opt,
+                                                      ),
+                                                      SizedBox(height: 4),
+                                                      Wrap(
+                                                        spacing: 4,
+                                                        runSpacing: 4,
+                                                        children: [
+                                                          ChoiceChip(
+                                                            label: Text(l.all, style: TextStyle(fontSize: 12)),
+                                                            selected: current == null,
                                                             onSelected: (_) {
                                                               setState(() {
-                                                                _classificationFilters[cfg.name] = opt;
+                                                                _classificationFilters.remove(cfg.name);
                                                               });
                                                             },
                                                             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                                             visualDensity: VisualDensity.compact,
-                                                          );
-                                                        }),
-                                                      ],
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            }).toList(),
-                                          ),
-                                      ],
+                                                          ),
+                                                          ...cfg.options.map((opt) {
+                                                            return ChoiceChip(
+                                                              label: Text(opt, style: TextStyle(fontSize: 12)),
+                                                              selected: current == opt,
+                                                              onSelected: (_) {
+                                                                setState(() {
+                                                                  _classificationFilters[cfg.name] = opt;
+                                                                });
+                                                              },
+                                                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                              visualDensity: VisualDensity.compact,
+                                                            );
+                                                          }),
+                                                        ],
+                                                      ),
+                                                    ],
+                                                  ),
+                                                );
+                                              }).toList(),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   SizedBox(height: 8),
                                 ],
+                              ),
                             ),
                           ),
+                          _studentSliverList(ranked),
+                          SliverToBoxAdapter(child: SizedBox(height: 24)),
                         ],
                       ),
-                    ),
-                  ),
-                  _studentSliverList(ranked),
-                    SliverToBoxAdapter(child: SizedBox(height: 24)),
-                  ],
-                ),
-              );
+                    );
             },
           ),
         ],
@@ -803,15 +757,16 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
 
   Widget _studentSliverList(List<Evaluation> evals) {
     final showRank = widget.taadia.isPrivate || _showClassement;
+    final ranked = showRank ? _sortedWithRank(evals) : evals;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           return _buildStudentCard(
-            evals[index],
-            rank: showRank ? index + 1 : null,
+            ranked[index],
+            rank: showRank ? _getRank(ranked, index) : null,
           );
-        }, childCount: evals.length),
+        }, childCount: ranked.length),
       ),
     );
   }
@@ -901,17 +856,8 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
                     ),
                   CircleAvatar(
                     radius: 24,
-                    backgroundColor: cs.surfaceContainerHighest,
-                    child: Text(
-                      eval.studentName.isNotEmpty
-                          ? eval.studentName[0].toUpperCase()
-                          : '?',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                        color: cs.primary,
-                      ),
-                    ),
+                    backgroundColor: cs.primaryContainer,
+                    child: Icon(Icons.person, size: 22, color: cs.onPrimaryContainer),
                   ),
                   SizedBox(width: 12),
                   Expanded(
@@ -1086,6 +1032,38 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
                         },
                       ),
                     ),
+                    SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: IconButton(
+                        padding: EdgeInsets.zero,
+                        icon: Icon(Icons.delete_outline, size: 18, color: cs.error),
+                        tooltip: l.deleteEvaluation,
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(l.deleteEvaluation),
+                              content: Text(l.areYouSure),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: Text(l.cancel),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: Text(l.deleteEvaluation, style: TextStyle(color: cs.error)),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed == true && context.mounted) {
+                            await Provider.of<EvaluationService>(context, listen: false)
+                                .deleteEvaluation(eval.id);
+                          }
+                        },
+                      ),
+                    ),
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: 4),
                       child: Icon(
@@ -1190,13 +1168,27 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
   }
 
   Future<void> _downloadPdf() async {
-    widget.analytics.logEvent(
-      name: 'admin_download_taadia_pdf',
-      parameters: {
-        'taadia_id': widget.taadia.id,
-        'taadia_title': widget.taadia.title,
-      },
-    );
+    final format = await showDownloadChoiceDialog(context);
+    if (format == null || !mounted) return;
+
+    if (format == ExportFormat.pdf) {
+      widget.analytics.logEvent(
+        name: 'admin_download_taadia_pdf',
+        parameters: {
+          'taadia_id': widget.taadia.id,
+          'taadia_title': widget.taadia.title,
+        },
+      );
+    } else {
+      widget.analytics.logEvent(
+        name: 'admin_download_taadia_csv',
+        parameters: {
+          'taadia_id': widget.taadia.id,
+          'taadia_title': widget.taadia.title,
+        },
+      );
+    }
+
     final cs = Theme.of(context).colorScheme;
     final evalService = Provider.of<EvaluationService>(context, listen: false);
     final allEvals = await evalService.getEvaluationsOnce(widget.taadia.id);
@@ -1220,17 +1212,27 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
 
     try {
       final l = AppLocalizations.of(context)!;
-      await PdfService.downloadTaadiaPdf(
-        widget.taadia,
-        evals,
-        l,
-        formula: _showClassement ? _currentFormula : null,
-        classificationFilter: _classificationFilters.isNotEmpty ? _classificationFilters : null,
-      );
+      if (format == ExportFormat.pdf) {
+        await PdfService.downloadTaadiaPdf(
+          widget.taadia,
+          evals,
+          l,
+          formula: _showClassement ? _currentFormula : null,
+          classificationFilter: _classificationFilters.isNotEmpty ? _classificationFilters : null,
+        );
+      } else {
+        CsvService.downloadTaadiaCsv(
+          widget.taadia,
+          evals,
+          l,
+          formula: _showClassement ? _currentFormula : null,
+          classificationFilter: _classificationFilters.isNotEmpty ? _classificationFilters : null,
+        );
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('PDF downloaded'),
+            content: Text(format == ExportFormat.pdf ? 'PDF downloaded' : 'CSV downloaded'),
             backgroundColor: cs.primary,
           ),
         );
@@ -1239,7 +1241,7 @@ class _AdminTaadiaResultsState extends State<AdminTaadiaResults> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to generate PDF: $e'),
+            content: Text('Failed: $e'),
             backgroundColor: cs.error,
           ),
         );

@@ -10,6 +10,18 @@ class QuestionItem {
 
   int get tSetCount => bottomCubes.length;
 
+  static List<bool> _normalizedCubes(List<bool>? top, List<bool>? bottom) {
+    final t = List<bool>.from(top ?? [false, false]);
+    final b = List<bool>.from(bottom ?? [false]);
+    final needed = b.length * 2;
+    if (t.length < needed) {
+      t.addAll(List<bool>.filled(needed - t.length, false));
+    } else if (t.length > needed) {
+      t.removeRange(needed, t.length);
+    }
+    return t;
+  }
+
   QuestionItem({
     required this.number,
     this.ichaarat = 0,
@@ -19,8 +31,8 @@ class QuestionItem {
     this.isComplete = false,
     List<bool>? topCubes,
     List<bool>? bottomCubes,
-  }) : topCubes = topCubes ?? [false, false],
-       bottomCubes = bottomCubes ?? [false];
+  })  : topCubes = _normalizedCubes(topCubes, bottomCubes),
+        bottomCubes = List<bool>.from(bottomCubes ?? [false]);
 
   void syncFromCubes() {
     ichaarat = 0;
@@ -164,6 +176,7 @@ class Evaluation {
   final List<Map<String, dynamic>> rangeCriteria;
   final List<QuestionItem> questions;
   final String note;
+  final String formula;
   final DateTime createdAt;
 
   Evaluation({
@@ -180,6 +193,7 @@ class Evaluation {
     this.rangeCriteria = const [],
     this.questions = const [],
     this.note = '',
+    this.formula = 'mahalia',
     required this.createdAt,
   });
 
@@ -217,6 +231,7 @@ class Evaluation {
           .map((q) => QuestionItem.fromMap(Map<String, dynamic>.from(q as Map)))
           .toList(),
       note: data['note'] ?? '',
+      formula: data['formula'] ?? 'mahalia',
       createdAt: data['createdAt'] is DateTime
           ? data['createdAt'] as DateTime
           : data['createdAt'] is String
@@ -237,6 +252,7 @@ class Evaluation {
       'numAhzab': numAhzab,
       'specialAhzab': specialAhzab,
       'rangeCriteria': rangeCriteria,
+      'formula': formula,
       'questions': questions.map((q) => q.toMap()).toList(),
       'note': note,
       'createdAt': DateTime.now(),

@@ -650,6 +650,12 @@ abstract class AppLocalizations {
   /// **'Number of Questions'**
   String get numberOfQuestions;
 
+  /// No description provided for @enterNumberOfQuestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter number of questions'**
+  String get enterNumberOfQuestions;
+
   /// No description provided for @numberOfAhzab.
   ///
   /// In en, this message translates to:
@@ -1082,6 +1088,12 @@ abstract class AppLocalizations {
   /// **'Install App'**
   String get installApp;
 
+  /// No description provided for @visitWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit Our Website'**
+  String get visitWebsite;
+
   /// No description provided for @authErrorUserNotFound.
   ///
   /// In en, this message translates to:
@@ -1135,6 +1147,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Authentication failed'**
   String get authErrorDefault;
+
+  /// No description provided for @authErrorSignInFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in failed. The app is not registered with this build\'s signing key in Firebase.'**
+  String get authErrorSignInFailed;
+
+  /// No description provided for @authErrorDeveloperError.
+  ///
+  /// In en, this message translates to:
+  /// **'Google rejected the app signature. Add this build\'s SHA-1 and SHA-256 fingerprint in Firebase → Project settings.'**
+  String get authErrorDeveloperError;
+
+  /// No description provided for @authErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network error. Check your connection and that Google Play Services is up to date.'**
+  String get authErrorNetwork;
+
+  /// No description provided for @authErrorSignInRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in could not be completed. Please try again.'**
+  String get authErrorSignInRequired;
+
+  /// No description provided for @authErrorSignInCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in was cancelled.'**
+  String get authErrorSignInCanceled;
+
+  /// No description provided for @authErrorSignInTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in timed out. Update Google Play Services and try again.'**
+  String get authErrorSignInTimeout;
+
+  /// No description provided for @authErrorInvalidCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Google returned an invalid credential. Please try again.'**
+  String get authErrorInvalidCredential;
+
+  /// No description provided for @authErrorApiKeyInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The Firebase API key for this build is not valid.'**
+  String get authErrorApiKeyInvalid;
+
+  /// No description provided for @authErrorUnexpected.
+  ///
+  /// In en, this message translates to:
+  /// **'An unexpected error occurred. Please try again.'**
+  String get authErrorUnexpected;
 
   /// No description provided for @formula.
   ///
@@ -1586,6 +1652,12 @@ abstract class AppLocalizations {
   /// **'This email belongs to a deleted account. Please use the original password to reclaim it.'**
   String get deletedAccountWrongPassword;
 
+  /// No description provided for @rangeAllQuran.
+  ///
+  /// In en, this message translates to:
+  /// **'All Quran'**
+  String get rangeAllQuran;
+
   /// No description provided for @rangeQuarter.
   ///
   /// In en, this message translates to:
@@ -1603,6 +1675,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Surahs'**
   String get rangeSurahs;
+
+  /// No description provided for @rangeSurahPages.
+  ///
+  /// In en, this message translates to:
+  /// **'Pages from Surah'**
+  String get rangeSurahPages;
 
   /// No description provided for @rangeSurahAyahRange.
   ///
@@ -1634,6 +1712,18 @@ abstract class AppLocalizations {
   /// **'To ayah'**
   String get toAyah;
 
+  /// No description provided for @fromPage.
+  ///
+  /// In en, this message translates to:
+  /// **'From page'**
+  String get fromPage;
+
+  /// No description provided for @toPage.
+  ///
+  /// In en, this message translates to:
+  /// **'To page'**
+  String get toPage;
+
   /// No description provided for @selectSurah.
   ///
   /// In en, this message translates to:
@@ -1651,6 +1741,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add range'**
   String get addRange;
+
+  /// No description provided for @collapseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get collapseAll;
+
+  /// No description provided for @expandAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get expandAll;
 
   /// No description provided for @generateQuestions.
   ///
@@ -1747,6 +1849,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter ahzab range'**
   String get enterAhzabRange;
+
+  /// No description provided for @uncheckQuestionFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'You need to uncheck the question first'**
+  String get uncheckQuestionFirst;
+
+  /// No description provided for @wtPublicTaadiaBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap here to enter a 4-digit code and join private taadias'**
+  String get wtPublicTaadiaBanner;
+
+  /// No description provided for @wtPrivateNewEval.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap here to create a new evaluation'**
+  String get wtPrivateNewEval;
+
+  /// No description provided for @wtPrivateFormula.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap here to switch between formula types'**
+  String get wtPrivateFormula;
+
+  /// No description provided for @wtEvalRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Start by selecting the range of verses to evaluate'**
+  String get wtEvalRange;
+
+  /// No description provided for @wtEvalAddRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Add more ranges if needed'**
+  String get wtEvalAddRange;
+
+  /// No description provided for @wtEvalGenerateSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn this on to auto-generate questions, or leave off for manual entry'**
+  String get wtEvalGenerateSwitch;
+
+  /// No description provided for @wtEvalQuranPages.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Quran reader to follow along with verses'**
+  String get wtEvalQuranPages;
+
+  /// No description provided for @wtEvalQuestionAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add or remove questions here'**
+  String get wtEvalQuestionAdd;
+
+  /// No description provided for @wtEvalQuestionCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark a question as complete when you finish it'**
+  String get wtEvalQuestionCheck;
+
+  /// No description provided for @wtEvalSwipe.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe left or right to navigate between questions'**
+  String get wtEvalSwipe;
+
+  /// No description provided for @wtEvalSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your evaluation when finished'**
+  String get wtEvalSave;
+
+  /// No description provided for @wtGenQuran.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Quran to follow the verse you are evaluating'**
+  String get wtGenQuran;
+
+  /// No description provided for @wtGenRegenerate.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to regenerate a different question'**
+  String get wtGenRegenerate;
+
+  /// No description provided for @wtGenVerseNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Navigate between verses with these buttons'**
+  String get wtGenVerseNav;
+
+  /// No description provided for @wtNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get wtNext;
+
+  /// No description provided for @wtSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get wtSkip;
 }
 
 class _AppLocalizationsDelegate

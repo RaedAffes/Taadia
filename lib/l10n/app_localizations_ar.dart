@@ -295,6 +295,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get numberOfQuestions => 'عدد الأسئلة';
 
   @override
+  String get enterNumberOfQuestions => 'أدخل عدد الأسئلة';
+
+  @override
   String get numberOfAhzab => 'عدد الأحزاب';
 
   @override
@@ -415,7 +418,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get other => 'آخر';
 
   @override
-  String get students => '  : عدد الطلاب';
+  String get students => 'عدد الطلاب';
 
   @override
   String get waitingForTeachers => 'بانتظار ارسال العارضين لتعدياتهم';
@@ -527,6 +530,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get installApp => 'تثبيت التطبيق';
 
   @override
+  String get visitWebsite => 'قم بزيارة موقعنا';
+
+  @override
   String get authErrorUserNotFound => 'لم يتم العثور على مستخدم بهذا البريد';
 
   @override
@@ -552,6 +558,40 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get authErrorDefault => 'فشل المصادقة';
+
+  @override
+  String get authErrorSignInFailed =>
+      'فشل تسجيل الدخول عبر Google. التطبيق غير مسجّل ببصمة توقيع هذا الإصدار في Firebase.';
+
+  @override
+  String get authErrorDeveloperError =>
+      'رفض Google توقيع التطبيق. أضف بصمة SHA-1 و SHA-256 لهذا الإصدار في إعدادات مشروع Firebase.';
+
+  @override
+  String get authErrorNetwork =>
+      'خطأ في الشبكة. تأكد من اتصالك وأن خدمة Google Play محدثة.';
+
+  @override
+  String get authErrorSignInRequired =>
+      'تعذّر إكمال تسجيل الدخول عبر Google. حاول مرة أخرى.';
+
+  @override
+  String get authErrorSignInCanceled => 'تم إلغاء تسجيل الدخول عبر Google.';
+
+  @override
+  String get authErrorSignInTimeout =>
+      'انتهت مهلة تسجيل الدخول عبر Google. حدّث خدمة Google Play وحاول مجدداً.';
+
+  @override
+  String get authErrorInvalidCredential =>
+      'أعاد Google بيانات اعتماد غير صالحة. حاول مرة أخرى.';
+
+  @override
+  String get authErrorApiKeyInvalid =>
+      'مفتاح Firebase API الخاص بهذا الإصدار غير صالح.';
+
+  @override
+  String get authErrorUnexpected => 'حدث خطأ غير متوقع. حاول مرة أخرى.';
 
   @override
   String get formula => 'المعادلة';
@@ -713,13 +753,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get accessControl => 'اختر المجموعات';
+  String get accessControl => 'اختر من يمكنه رؤية التعدية ';
 
   @override
   String get accessControlDesc => 'اختر من يمكنه الوصول إلى هذه التعدية';
 
   @override
-  String get selectGroups => 'اختيار المجموعات';
+  String get selectGroups => 'اختيار المجموعات      ';
 
   @override
   String get selectGroupsDesc => 'فقط أعضاء المجموعات المحددة يمكنهم الوصول';
@@ -791,16 +831,22 @@ class AppLocalizationsAr extends AppLocalizations {
       'هذا البريد الإلكتروني يتبع حساباً محذوفاً. الرجاء استخدام كلمة المرور الأصلية لاستعادته.';
 
   @override
-  String get rangeQuarter => ' :ربع';
+  String get rangeAllQuran => 'كامل القرآن :';
 
   @override
-  String get rangeHizbRange => ' :أحزاب';
+  String get rangeQuarter => 'ربع :';
 
   @override
-  String get rangeSurahs => ' :سور';
+  String get rangeHizbRange => 'أحزاب :';
 
   @override
-  String get rangeSurahAyahRange => ' :آيات من سورة';
+  String get rangeSurahs => 'سور :';
+
+  @override
+  String get rangeSurahPages => 'صفحات من سورة :';
+
+  @override
+  String get rangeSurahAyahRange => 'آيات من سورة :';
 
   @override
   String get from => 'من';
@@ -815,6 +861,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get toAyah => 'إلى الآية';
 
   @override
+  String get fromPage => 'من صفحة';
+
+  @override
+  String get toPage => 'إلى صفحة';
+
+  @override
   String get selectSurah => 'اختر سورة';
 
   @override
@@ -822,6 +874,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get addRange => 'إضافة أحزاب أو سور';
+
+  @override
+  String get collapseAll => 'طي الكل';
+
+  @override
+  String get expandAll => 'توسيع الكل';
 
   @override
   String get generateQuestions => 'إنشاء الأسئلة';
@@ -876,4 +934,57 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get enterAhzabRange => 'أدخل نطاق الأحزاب';
+
+  @override
+  String get uncheckQuestionFirst => 'قم بإلغاء تحديد السؤال أولاً';
+
+  @override
+  String get wtPublicTaadiaBanner =>
+      'اضغط هنا لإدخال رمز من 4 أرقام والانضمام للتعديات الخاصة';
+
+  @override
+  String get wtPrivateNewEval => 'اضغط هنا لإنشاء تقييم جديد';
+
+  @override
+  String get wtPrivateFormula => 'اضغط هنا للتبديل بين أنواع الصيغ';
+
+  @override
+  String get wtEvalRange => 'ابدأ باختيار نطاق الآيات المراد تقييمها';
+
+  @override
+  String get wtEvalAddRange => 'أضف نطاقات أخرى إذا لزم الأمر';
+
+  @override
+  String get wtEvalGenerateSwitch =>
+      'فعّل هذا لإنشاء أسئلة تلقائياً، أو أطفئه للإدخال اليدوي';
+
+  @override
+  String get wtEvalQuranPages => 'افتح قارئ القرآن لمتابعة الآيات';
+
+  @override
+  String get wtEvalQuestionAdd => 'أضف أو احذف الأسئلة من هنا';
+
+  @override
+  String get wtEvalQuestionCheck => 'حدد السؤال كمكتمل عندما تنتهي منه';
+
+  @override
+  String get wtEvalSwipe => 'اسحب يميناً أو يساراً للتنقل بين الأسئلة';
+
+  @override
+  String get wtEvalSave => 'احفظ تقييمك عندما تنتهي';
+
+  @override
+  String get wtGenQuran => 'افتح القرآن لمتابعة الآية التي تقيّمها';
+
+  @override
+  String get wtGenRegenerate => 'اضغط لإنشاء سؤال مختلف';
+
+  @override
+  String get wtGenVerseNav => 'تنقل بين الآيات بأزرار';
+
+  @override
+  String get wtNext => 'التالي';
+
+  @override
+  String get wtSkip => 'تخطي';
 }

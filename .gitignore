@@ -46,10 +46,15 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# Built APK/AAB artifacts
+*.apk
+*.aab
+
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/.gradle_backup/
 
 # Environment files
 .env

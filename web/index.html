@@ -4,14 +4,14 @@
   <base href="$FLUTTER_BASE_HREF"> 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="تعدية - منصة إدارة تعديات حفظ القرآن">
+  <meta name="description" content="Taadia - منصة إدارة تعديات حفظ القرآن">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Ta3dia">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/Icon-192.png">
 
   <link rel="icon" type="image/png" href="favicon.png"/>
-  <title>Ta3dia</title>
+  <title>Taadia</title>
   <link rel="manifest" href="manifest.json">
 
   <link rel="dns-prefetch" href="//firestore.googleapis.com">
@@ -42,7 +42,16 @@
     function i(){return /iPad|iPhone|iPod/.test(navigator.userAgent)&&!window.MSStream}
     function s(){return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true}
     window.triggerPwaInstall=async function(){if(s())return'already_installed';if(i())return'ios_instructions';if(d){d.prompt();var r=await d.userChoice;d=null;return r.outcome==='accepted'?'installed':'dismissed'}return'not_available'}
-    if('serviceWorker'in navigator){try{navigator.serviceWorker.register('sw.js',{scope:'/'})}catch(e){console.warn('SW failed:',e)}}})();
+    var _currentVersion=null;
+    fetch('version.json?'+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){_currentVersion=d.version}).catch(function(){});
+    function _reload(){setTimeout(function(){location.reload()},300)}
+    if('serviceWorker'in navigator){try{navigator.serviceWorker.register('sw.js',{scope:'/'}).then(function(reg){
+      reg.addEventListener('updatefound',function(){var nw=reg.installing;if(nw){nw.addEventListener('statechange',function(){if(nw.state==='installed'&&navigator.serviceWorker.controller){nw.postMessage({type:'SKIP_WAITING'});_reload()}})}});
+      setInterval(function(){reg.update()},30000);
+      navigator.serviceWorker.addEventListener('message',function(e){
+        if(e.data&&e.data.type==='CHECK_VERSION'&&_currentVersion&&e.data.version!==_currentVersion){_reload()}
+      });
+    }).catch(function(e){console.warn('SW failed:',e)}})})();
   </script>
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-H9ZGMEK9YN"></script>

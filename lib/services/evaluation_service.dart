@@ -72,7 +72,7 @@ class EvaluationService extends ChangeNotifier {
             if (seen.add(eval.id)) _evaluations.add(eval);
           }
         } catch (_) {}
-        _evaluations.sort((a, b) => a.studentName.compareTo(b.studentName));
+        _evaluations.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       } catch (_) {}
       _isLoading = false;
       notifyListeners();
@@ -122,12 +122,12 @@ class EvaluationService extends ChangeNotifier {
     }
     try {
       _mergePendingLocalEvaluations(taadiaId: taadiaId);
-      _evaluations.sort((a, b) => a.studentName.compareTo(b.studentName));
+      _evaluations.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     } catch (_) {}
     _isLoading = false;
     notifyListeners();
 
-    _evalSub = query.snapshots(includeMetadataChanges: true).listen(
+    _evalSub = query.snapshots(includeMetadataChanges: false).listen(
           (snapshot) {
             if (!_connectivityService.isOnline && snapshot.metadata.isFromCache) return;
             try {
@@ -137,7 +137,7 @@ class EvaluationService extends ChangeNotifier {
                   .where((e) => seen2.add(e.id))
                   .toList();
               _mergePendingLocalEvaluations(taadiaId: taadiaId);
-              _evaluations.sort((a, b) => a.studentName.compareTo(b.studentName));
+              _evaluations.sort((a, b) => b.createdAt.compareTo(a.createdAt));
               _errorMessage = null;
             } catch (_) {}
             _isLoading = false;
@@ -202,7 +202,7 @@ class EvaluationService extends ChangeNotifier {
             if (seen.add(eval.id)) _evaluations.add(eval);
           }
         } catch (_) {}
-        _evaluations.sort((a, b) => a.studentName.compareTo(b.studentName));
+        _evaluations.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       } catch (_) {}
       _isLoading = false;
       notifyListeners();
@@ -240,12 +240,12 @@ class EvaluationService extends ChangeNotifier {
     }
     try {
       _mergePendingLocalEvaluations(taadiaId: taadiaId);
-      _evaluations.sort((a, b) => a.studentName.compareTo(b.studentName));
+      _evaluations.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     } catch (_) {}
     _isLoading = false;
     notifyListeners();
 
-    _evalSub = query.snapshots(includeMetadataChanges: true).listen(
+    _evalSub = query.snapshots(includeMetadataChanges: false).listen(
           (snapshot) {
             if (!_connectivityService.isOnline && snapshot.metadata.isFromCache) return;
             try {
@@ -255,7 +255,7 @@ class EvaluationService extends ChangeNotifier {
                   .where((e) => seen2.add(e.id))
                   .toList();
               _mergePendingLocalEvaluations(taadiaId: taadiaId);
-              _evaluations.sort((a, b) => a.studentName.compareTo(b.studentName));
+              _evaluations.sort((a, b) => b.createdAt.compareTo(a.createdAt));
               _errorMessage = null;
             } catch (_) {}
             _isLoading = false;
@@ -346,7 +346,7 @@ class EvaluationService extends ChangeNotifier {
         return e;
       }).toList();
     }
-    _evaluations.sort((a, b) => a.studentName.compareTo(b.studentName));
+    _evaluations.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     notifyListeners();
 
     if (accessCode != null) {
@@ -357,12 +357,6 @@ class EvaluationService extends ChangeNotifier {
           evalData['taadiaId'] = cached.id;
         }
       }
-    }
-
-    if (_connectivityService.isOffline) {
-      await _offlineQueue.enqueue('saveEvaluation', _offlineSafeEval(data));
-      _errorMessage = null;
-      return true;
     }
 
     try {
@@ -385,8 +379,13 @@ class EvaluationService extends ChangeNotifier {
         }
       }
       _errorMessage = null;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('saveEvaluation Firestore write failed: $e');
+      _errorMessage = e.toString();
       await _offlineQueue.enqueue('saveEvaluation', _offlineSafeEval(data));
+      try { await _offlineQueue.processQueue(); } catch (_) {}
+      notifyListeners();
+      return false;
     }
     return true;
   }
@@ -411,8 +410,40 @@ class EvaluationService extends ChangeNotifier {
     if (evalId.isEmpty) {
       await _firestore.collection('evaluations').add(evalData);
     } else {
-      await _firestore.collection('evaluations').doc(evalId).set(evalData, SetOptions(merge: true));
+      await _firestore.collection('evaluations').doc(evalId).set(evalData);
     }
+  }
+
+  Future<void> updateFormula(String evalId, String formula) async {
+    _evaluations = _evaluations.map((e) {
+      if (e.id == evalId) {
+        return Evaluation(
+          id: e.id,
+          taadiaId: e.taadiaId,
+          userId: e.userId,
+          evaluatorName: e.evaluatorName,
+          studentName: e.studentName,
+          categories: e.categories,
+          classificationValues: e.classificationValues,
+          numQuestions: e.numQuestions,
+          numAhzab: e.numAhzab,
+          specialAhzab: e.specialAhzab,
+          rangeCriteria: e.rangeCriteria,
+          questions: e.questions,
+          note: e.note,
+          formula: formula,
+          createdAt: e.createdAt,
+        );
+      }
+      return e;
+    }).toList();
+    notifyListeners();
+    try {
+      await _firestore.collection('evaluations').doc(evalId).set(
+        {'formula': formula},
+        SetOptions(merge: true),
+      );
+    } catch (_) {}
   }
 
   Future<bool> deleteEvaluation(String evalId) async {

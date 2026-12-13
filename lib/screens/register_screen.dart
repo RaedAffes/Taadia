@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:ta3dia/l10n/app_localizations.dart';
-import 'package:ta3dia/providers/app_state.dart';
-import 'package:ta3dia/screens/register_screen.dart';
 import 'package:ta3dia/services/auth_services.dart';
 import 'package:ta3dia/widgets/google_logo.dart';
 import 'package:ta3dia/widgets/taadia_background.dart';
@@ -72,20 +70,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _signInWithGoogle() async {
     widget.analytics.logEvent(
       name: 'sign_up_attempt',
-      parameters: {
-        'method': 'google',
-      },
+      parameters: {'method': 'google'},
     );
     final authService = Provider.of<AuthService>(context, listen: false);
     final success = await authService.signInWithGoogle();
     if (success && mounted) {
       widget.analytics.logEvent(
         name: 'sign_up_success',
-        parameters: {
-          'method': 'google',
-        },
+        parameters: {'method': 'google'},
       );
       Navigator.pop(context);
+    } else if (mounted) {
+      // Google failures were previously swallowed: the user tapped the
+      // button, nothing happened, and there was no feedback at all.
+      final l = AppLocalizations.of(context)!;
+      final detail = authService.errorDetail ?? authService.errorMessage;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            authService.localizedError(l) ?? detail ?? l.googleSignInFailed,
+          ),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 6),
+          action:
+              (detail != null && authService.errorCode != 'sign-in-canceled')
+              ? SnackBarAction(
+                  label: 'Details',
+                  onPressed: () {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(detail)));
+                  },
+                )
+              : null,
+        ),
+      );
     }
   }
 
@@ -94,91 +113,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final l = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l.createAccount),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: cs.onSurface,
-        actions: [
-          Consumer<AppState>(
-            builder: (context, state, _) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Material(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      state.setLanguage(
-                        state.locale.languageCode == 'en' ? 'ar' : 'en',
-                      );
-                    },
-                    child: Padding(
-                      padding: EdgeInsets.all(8),
-                      child: AnimatedSwitcher(
-                        duration: Duration(milliseconds: 400),
-                        transitionBuilder: (child, anim) =>
-                            ScaleTransition(scale: anim, child: child),
-                        child: Text(
-                          key: ValueKey(state.locale.languageCode),
-                          state.locale.languageCode == 'en' ? 'AR' : 'EN',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                            color: cs.primary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(width: 8),
-                Material(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => state.toggleTheme(),
-                    child: Padding(
-                      padding: EdgeInsets.all(8),
-                      child: AnimatedSwitcher(
-                        duration: Duration(milliseconds: 200),
-                        transitionBuilder: (child, anim) => RotationTransition(
-                          turns: anim,
-                          child: FadeTransition(opacity: anim, child: child),
-                        ),
-                        child: Icon(
-                          key: ValueKey(state.isDark),
-                          state.isDark ? Icons.light_mode : Icons.dark_mode,
-                          size: 16,
-                          color: cs.primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
       body: TaadiaBackground(
-        backgroundImage: 'assets/images/app logo.png',
         child: SafeArea(
           child: SingleChildScrollView(
             padding: EdgeInsets.symmetric(horizontal: 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(height: 8),
-                TaadiaHeader(
-                  title: l.joinTaadia,
-                  subtitle: l.signUpSubtitle,
-                  imageHeight: 80,
-                  imagePath: 'assets/images/app logo.png',
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconButton(
+                    icon: const Icon(
+                      Icons.arrow_back,
+                      textDirection: TextDirection.ltr,
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                  ),
                 ),
-                SizedBox(height: 28),
+                SizedBox(height: 8),
+                TaadiaHeader(title: l.joinTaadia, subtitle: l.signUpSubtitle),
+                SizedBox(height: 32),
                 TaadiaFormCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,10 +270,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                             ? SizedBox(
                                                 width: 24,
                                                 height: 24,
-                                                child: CircularProgressIndicator(
-                                                  color: Colors.white,
-                                                  strokeWidth: 2.5,
-                                                ),
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      color: Colors.white,
+                                                      strokeWidth: 2.5,
+                                                    ),
                                               )
                                             : Text(
                                                 l.createAccount,
@@ -378,9 +333,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     TextButton(
                       onPressed: () {
-                        widget.analytics.logEvent(
-                          name: 'navigate_to_login',
-                        );
+                        widget.analytics.logEvent(name: 'navigate_to_login');
                         Navigator.pop(context);
                       },
                       child: Text(
